@@ -1,26 +1,28 @@
 <x-guest-layout>
     @if (session('status'))
-        <div class="alert alert-success mb-4">
+        <div class="alert alert-success rounded-3 shadow-sm p-3 mb-4">
             {{ session('status') }}
         </div>
     @endif
+
+    <h4 class="mb-4 text-center">{{ __('Welcome Back') }}</h4>
 
     <form method="POST" action="{{ route('login') }}">
         @csrf
 
         <div class="mb-3">
             <label for="email" class="form-label">{{ __('Email') }}</label>
-            <input type="email" class="form-control" id="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username">
+            <input type="email" class="form-control rounded-pill px-4 py-2" id="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username">
             @error('email')
-                <div class="text-danger mt-1">{{ $message }}</div>
+                <div class="text-danger mt-1 small">{{ $message }}</div>
             @enderror
         </div>
 
         <div class="mb-3">
             <label for="password" class="form-label">{{ __('Password') }}</label>
-            <input type="password" class="form-control" id="password" name="password" required autocomplete="current-password">
+            <input type="password" class="form-control rounded-pill px-4 py-2" id="password" name="password" required autocomplete="current-password">
             @error('password')
-                <div class="text-danger mt-1">{{ $message }}</div>
+                <div class="text-danger mt-1 small">{{ $message }}</div>
             @enderror
         </div>
 
@@ -31,12 +33,12 @@
 
         <div class="d-flex justify-content-between align-items-center">
             @if (Route::has('password.request'))
-                <a href="{{ route('password.request') }}" class="text-decoration-underline small">
+                <a href="{{ route('password.request') }}" class="small text-decoration-none text-muted">
                     {{ __('Forgot your password?') }}
                 </a>
             @endif
 
-            <button type="submit" class="btn btn-primary ms-3">
+            <button type="submit" class="btn btn-primary rounded-pill px-4">
                 {{ __('Log in') }}
             </button>
         </div>

@@ -22,7 +22,15 @@ Route::get('clients/trashed', [ClientController::class, 'trashed'])->name('clien
 Route::resource('clients', ClientController::class);
 Route::get('/invoices/filter', [InvoicesController::class, 'filter'])->name('invoices.filter');
 // DELETE route to delete an invoice by ID
+
+Route::get('/invoices/deleted', [InvoicesController::class, 'getDeletedInvoices'])->name('invoices.deleted');
+
+// Route to restore a deleted invoice
+Route::post('/invoices/{id}/restore', [InvoicesController::class, 'restore'])->name('invoices.restore');
+Route::get('/filter-invoices', [InvoicesController::class, 'filterInvoices']);
+
 Route::delete('/invoices/{id}', [InvoicesController::class, 'destroy']);
+Route::put('/invoices/{id}/status', [InvoicesController::class, 'updateStatus'])->name('invoices.updateStatus');
 
 Route::resource('invoices', InvoicesController::class);
 

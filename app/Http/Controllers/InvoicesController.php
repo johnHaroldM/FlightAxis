@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\Invoice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class InvoicesController extends Controller
@@ -141,7 +142,7 @@ class InvoicesController extends Controller
             'client_id' => 'required|exists:clients,id',
             'currency' => 'required|string|max:3',
             'amount' => 'required|numeric|min:0',
-            'status' => 'required|in:draft,sent,paid,overdue,cancelled',
+            'status' => 'required|in:Done,Offset,Revised,Billed,Cancelled',
             'expenses' => 'nullable|numeric|min:0',
             'revenue' => 'nullable|numeric|min:0',
             'description' => 'nullable|string'
@@ -196,5 +197,63 @@ class InvoicesController extends Controller
             'pagination' => $pagination
         ]);
     }
+    public function getDeletedInvoices(Request $request)
+    {
+        // Get soft-deleted invoices with related client
+        $deletedInvoices = Invoice::onlyTrashed()->with('client')->get();
+        
+        // Return the rendered view as part of the JSON response
+        return response()->json([
+            'html' => view('invoices.deleted-table', ['deletedInvoices' => $deletedInvoices])->render()
+        ]);
+    }
+    
+    public function restore($id)
+    {
+        $invoice = Invoice::onlyTrashed()->findOrFail($id);
+        $invoice->restore();
+    
+        return response()->json(['success' => true, 'message' => 'Invoice restored successfully.']);
+    }
+    public function updateStatus(Request $request, $id)
+    {
+        // Validate the request data
+        $request->validate([
+            'status' => 'required|in:Done,Offset,Revised,Billed,Cancelled',
+        ]);
+    
+        // Find the invoice
+        $invoice = Invoice::findOrFail($id);
+    
+        // Update the status
+        $invoice->status = $request->status;
+        $invoice->save();
+    
+        return response()->json(['success' => true, 'message' => 'Invoice status updated successfully.']);
+    }
+    public function filterInvoices(Request $request)
+    {
+        $query = Invoice::with('client');
+        
+        if ($request->client_id) {
+            $query->where('client_id', $request->client_id);
+        }
+        
+        if ($request->status) {
+            $query->where('status', $request->status);
+        }
+        
+        if ($request->search) {
+            $query->where(function ($q) use ($request) {
+                $q->where('invoice_no', 'like', '%' . $request->search . '%')
+                  ->orWhere('description', 'like', '%' . $request->search . '%');
+            });
+        }
+        
+        $invoices = $query->get();
+        
+        return view('invoices.invoices-table-body', compact('invoices'))->render();
+    }
+    
 
 }

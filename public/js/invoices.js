@@ -214,4 +214,172 @@ $(document).ready(function () {
         });
     });
 });
+$(document).ready(function () {
+    // Trigger to load deleted invoices
+    // Event listener for the tab change, using Bootstrap's 'shown.bs.tab' event
+    $('#deleted-invoices-tab').on('shown.bs.tab', function () {
+        $.ajax({
+            url: '/invoices/deleted',  // URL for fetching deleted invoices
+            type: 'GET',
+            success: function (response) {
+                $('#deleted-invoices-table').html(response.html);  // Insert the response HTML into the table
+            },
+            error: function (xhr, status, error) {
+                console.error("Error loading deleted invoices:", error);
+            }
+        });
+    });
+    
+
+    // Restore deleted invoice
+    $(document).on('click', '.restore-invoice', function () {
+        const invoiceId = $(this).data('id');  // Get the invoice ID to restore
+
+        $.ajax({
+            url: '/invoices/' + invoiceId + '/restore',  // URL for restoring the invoice
+            type: 'POST',
+            data: {
+                "_token": $("meta[name='csrf-token']").attr("content")  // CSRF token
+            },
+            success: function (response) {
+                if (response.success) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Restored!',
+                        text: response.message,
+                        showConfirmButton: false,
+                        timer: 2000
+                    }).then(() => {
+                        // Reload the /invoices page
+                        window.location.href = '/invoices'; // Redirect to the invoices page
+                    });
+                }
+            },
+            
+            error: function (xhr, status, error) {
+                console.error("Error restoring invoice:", error);
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Oops...',
+                    text: 'There was an error restoring the invoice. Please try again.'
+                });
+            }
+        });
+    });
+});
+
+
+$(document).on('click', '.delete-invoice', function () {
+    const invoiceId = $(this).data('id'); // Get the invoice ID
+    const csrfToken = $("meta[name='csrf-token']").attr("content"); // Get CSRF token from the meta tag
+
+    // Use SweetAlert for confirmation
+    Swal.fire({
+        title: 'Are you sure?',
+        text: "You won't be able to revert this!",
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33', // Red color for the 'Yes' button
+        cancelButtonColor: '#6c757d', // Grey color for the 'No' button
+        confirmButtonText: 'Yes, delete it!',
+        cancelButtonText: 'No, cancel!'
+    }).then((result) => {
+        if (result.isConfirmed) {
+            // Proceed with the AJAX request if confirmed
+            $.ajax({
+                url: '/invoices/' + invoiceId, // Use the correct destroy route URL
+                type: 'DELETE',
+                data: {
+                    "_token": csrfToken // Include CSRF token
+                },
+                success: function (response) {
+                    if (response.success) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Deleted!',
+                            text: response.message,
+                            showConfirmButton: false,
+                            timer: 2000
+                        }).then(() => {
+                            // Reload page to reflect changes or remove the row directly from the DOM
+                            location.reload();
+                        });
+                    }
+                },
+                error: function (xhr, status, error) {
+                    console.error("Error deleting invoice:", error);
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Oops...',
+                        text: 'There was an error deleting the invoice. Please try again.'
+                    });
+                }
+            });
+        }
+    });
+});
+$(document).ready(function () {
+    // Handle status dropdown change
+    $('.status-select').on('change', function () {
+        const invoiceId = $(this).data('id');
+        const newStatus = $(this).val();
+        const csrfToken = $("meta[name='csrf-token']").attr("content");
+
+        $.ajax({
+            url: '/invoices/' + invoiceId + '/status',
+            type: 'PUT',
+            data: {
+                _token: csrfToken,
+                status: newStatus
+            },
+            success: function (response) {
+                if (response.success) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Status Updated!',
+                        text: response.message || 'Invoice status has been updated.',
+                        timer: 1500,
+                        showConfirmButton: false
+                    });
+                }
+            },
+            error: function (xhr, status, error) {
+                console.error("Error updating status:", error);
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Oops...',
+                    text: 'There was an error updating the invoice status.'
+                });
+            }
+        });
+    });
+});
+$(document).ready(function () {
+    $('#clientFilter').on('change', function () {
+        let clientId = $(this).val();
+        let status = $('#statusFilter').val();
+        let search = $('#search').val();
+
+        $.ajax({
+            url: '/filter-invoices',
+            type: 'GET',
+            data: {
+                client_id: clientId,
+                status: status,
+                search: search
+            },
+            success: function (data) {
+                $('#invoiceTableBody').html(data); // Replace table body with filtered content
+            },
+            error: function () {
+                alert('Failed to fetch invoices.');
+            }
+        });
+    });
+
+    // Optional: trigger on status change or search
+    $('#statusFilter, #searchBtn').on('change click', function () {
+        $('#clientFilter').trigger('change');
+    });
+});
 

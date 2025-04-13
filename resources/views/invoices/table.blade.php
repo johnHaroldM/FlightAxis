@@ -20,16 +20,15 @@
                     <td>{{ $invoice->currency }}</td>
                     <td>{{ number_format($invoice->amount, 2) }}</td>
                     <td>
-                        @php
-                            $statusClass = [
-                                'draft' => 'bg-secondary',
-                                'sent' => 'bg-primary',
-                                'paid' => 'bg-success',
-                                'overdue' => 'bg-danger',
-                                'cancelled' => 'bg-warning'
-                            ][$invoice->status] ?? 'bg-secondary';
-                        @endphp
-                        <span class="badge {{ $statusClass }}">{{ ucfirst($invoice->status) }}</span>
+                        <select class="form-select form-select-sm status-select fw-semibold rounded-pill shadow-sm"
+                                data-id="{{ $invoice->id }}"
+                                style="min-width: 100px; font-size: 0.85rem; padding: 0.25rem 0.5rem; height: auto;">
+                            <option value="Done" {{ $invoice->status == 'Done' ? 'selected' : '' }}>Done</option>
+                            <option value="Offset" {{ $invoice->status == 'Offset' ? 'selected' : '' }}>Offset</option>
+                            <option value="Revised" {{ $invoice->status == 'Revised' ? 'selected' : '' }}>Revised</option>
+                            <option value="Billed" {{ $invoice->status == 'Billed' ? 'selected' : '' }}>Billed</option>
+                            <option value="Cancelled" {{ $invoice->status == 'Cancelled' ? 'selected' : '' }}>Cancelled</option>
+                        </select>
                     </td>
                     <td>
                         <div class="btn-group" role="group">
@@ -46,9 +45,13 @@
                     </td>
                 </tr>
             @empty
-                <tr>
-                    <td colspan="6" class="text-center">No invoices found</td>
-                </tr>
+            <tr>
+        <td colspan="7" class="text-center text-muted py-5">
+            <i class="bi bi-file-earmark-x fs-1 d-block mb-2"></i>
+            <strong>No data found</strong>
+            <p class="mt-2 mb-0">There are no invoices available at the moment.</p>
+        </td>
+    </tr>
             @endforelse
         </tbody>
     </table>

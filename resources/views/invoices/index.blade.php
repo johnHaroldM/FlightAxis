@@ -28,6 +28,30 @@
 .select2-container--open {
   z-index: 9999;
 }
+ .nav-tabs .nav-link {
+        border: none;
+        background: transparent;
+        color: #333;
+        position: relative;
+        border-bottom: 3px solid transparent;
+    }
+
+    /* Add a blue underline to the active tab */
+    .nav-tabs .nav-link.active {
+        border-color: transparent; /* Remove default Bootstrap active border */
+        color: #0d6efd; /* Optional: Blue text for active tab */
+    }
+
+    .nav-tabs .nav-link.active::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 3px;
+        background-color: #0d6efd;
+        border-radius: 2px;
+    }
 </style>
 </head>
 <div class="container">
@@ -42,36 +66,79 @@
                 </div>
 
                 <div class="card-body">
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <div class="input-group">
-                                <input type="text" id="search" class="form-control" placeholder="Search invoices...">
-                                <button class="btn btn-outline-secondary" type="button" id="searchBtn">Search</button>
+                    <!-- Tab Navigation -->
+                    <ul class="nav nav-tabs mb-3" id="invoiceTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="active-invoices-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#active-invoices" type="button" role="tab" 
+                                    aria-controls="active-invoices" aria-selected="true">Active Invoices</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="deleted-invoices-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#deleted-invoices" type="button" role="tab" 
+                                    aria-controls="deleted-invoices" aria-selected="false">Deleted Invoices</button>
+                        </li>
+                    </ul>
+
+                    <!-- Tab Content -->
+                    <div class="tab-content" id="invoiceTabsContent">
+                        <!-- Active Invoices Tab -->
+                        <div class="tab-pane fade show active" id="active-invoices" role="tabpanel" aria-labelledby="active-invoices-tab">
+                                <div class="row mb-3">
+                                <div class="col-md-6"> {{-- Larger search bar --}}
+            <div class="input-group">
+                <input type="text" id="search" class="form-control" placeholder="Search invoices...">
+                <button class="btn btn-outline-secondary" type="button" id="searchBtn">Search</button>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <select id="statusFilter" class="form-select">
+                <option value="">All Statuses</option>
+                <option value="Done">Done</option>
+                <option value="Offset">Offset</option>
+                <option value="Revised">Revised</option>
+                <option value="Billed">Billed</option>
+                <option value="Cancelled">Cancelled</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select id="clientFilter" class="form-select">
+                <option value="">All Clients</option>
+                @foreach($clients as $client)
+                    <option value="{{ $client->id }}">{{ $client->client_name }}</option>
+                @endforeach
+            </select>
+        </div>
+                            </div>
+
+                            <div id="invoices-table">
+                                @include('invoices.table')
                             </div>
                         </div>
+
+                        <!-- Deleted Invoices Tab -->
+                        <div class="tab-pane fade" id="deleted-invoices" role="tabpanel" aria-labelledby="deleted-invoices-tab">
+                            <div class="row mb-3">
                                 <div class="col-md-6">
-                        <select id="statusFilter" class="form-select">
-                            <option value="">All Statuses</option>
-                            <option value="Done">Done</option>
-                                                    <option value="Offset">Offset</option>
-                                                    <option value="Revised">Revised</option>
-                                                    <option value="Billed">Billed</option>
-                                                    <option value="Cancelled">Cancelled</option>
-                        </select>
-                    </div>
+                                    <div class="input-group">
+                                        <input type="text" id="searchDeleted" class="form-control" placeholder="Search deleted invoices...">
+                                        <button class="btn btn-outline-secondary" type="button" id="searchDeletedBtn">Search</button>
+                                    </div>
+                                </div>
+                            
+                            </div>
 
+                            <div id="deleted-invoices-table">
+                            <!-- AJAX content loads here -->
+                        </div>
 
-                    </div>
-
-                    <div id="invoices-table">
-                        @include('invoices.table')
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
-
 <!-- Create Invoice Modal -->
 <div class="modal fade" id="createInvoiceModal" tabindex="-1" aria-labelledby="createInvoiceModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg">

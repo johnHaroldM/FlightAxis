@@ -4,10 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\Invoice;
+use App\Models\Receipt;
+use App\Models\ReceiptItem;
+use Barryvdh\DomPDF\PDF;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+
 
 class InvoicesController extends Controller
 {
@@ -49,7 +53,21 @@ class InvoicesController extends Controller
         $clients = Client::all();
         return view('invoices.index', compact('invoices', 'clients'));
     }
-
+    public function create(Request $request)
+    {
+        $invoiceId = $request->input('id');
+    
+        // Get the invoice record including its related client (optional)
+        $invoice = Invoice::with('client')->find($invoiceId);
+    
+        // Get all clients (for the dropdown)
+        $clients = Client::all();
+    
+        // Pass the data to the view
+        return view('invoices.creation', compact('clients', 'invoice', 'invoiceId'));
+    }
+    
+    
     /**
      * Store a newly created invoice in storage.
      *
@@ -254,6 +272,100 @@ class InvoicesController extends Controller
         
         return view('invoices.invoices-table-body', compact('invoices'))->render();
     }
+    public function storeReceipt(Request $request)
+{
+    // Validate the request data
+    $validated = $request->validate([
+        'client_id' => 'required|exists:client,id',
+        'invoice_no' => 'required|string|max:255|unique:receipts,invoice_id',
+        'date_issued' => 'required|date',
+        'trip_reference' => 'nullable|string|max:255',
+        'operator' => 'nullable|string|max:255',
+        'aircraft_type' => 'nullable|string|max:255',
+        'aircraft_registry' => 'nullable|string|max:255',
+        'remarks' => 'nullable|string',
+        'payment_terms' => 'nullable|string',
+        'currency' => 'required|string|max:10',
+        'grand_total' => 'required|numeric|min:0',
+        'descriptions' => 'required|array',
+        'descriptions.*' => 'required|string',
+        'item_currencies' => 'required|array',
+        'item_currencies.*' => 'required|string|max:10',
+        'unit_prices' => 'required|array',
+        'unit_prices.*' => 'required|numeric|min:0',
+        'units' => 'required|array',
+        'units.*' => 'required|numeric|min:0',
+        'rates' => 'required|array',
+        'rates.*' => 'required|numeric|min:0',
+    ]);
+
+    // Start a database transaction
+    DB::beginTransaction();
+
+    try {
+        // Create the receipt
+        $receipt = new Receipt();
+        $receipt->invoice_id = $request->invoice_id; // not invoice_no
+
+        $receipt->client_id = $request->client_id;
+        $receipt->trip_reference = $request->trip_reference;
+        $receipt->operator = $request->operator;
+        $receipt->aircraft_type = $request->aircraft_type;
+        $receipt->aircraft_registry = $request->aircraft_registry;
+        $receipt->remarks = $request->remarks;
+        $receipt->payment_terms = $request->payment_terms;
+        $receipt->currency = $request->currency;
+        $receipt->grand_total = $request->grand_total;
+        $receipt->save();
+
+        // Save receipt items
+        for ($i = 0; $i < count($request->descriptions); $i++) {
+            $item = new ReceiptItem();
+            $item->receipt_id = $receipt->id;
+            $item->description = $request->descriptions[$i];
+            $item->currency = $request->item_currencies[$i];
+            $item->unit_price = $request->unit_prices[$i];
+            $item->quantity = $request->units[$i];
+            $item->rate = $request->rates[$i];
+            $item->save();
+        }
+
+        // Commit the transaction
+        DB::commit();
+
+        // Return success response
+        return response()->json([
+            'success' => true,
+            'message' => 'Receipt created successfully',
+            'receipt_id' => $receipt->id
+        ]);
+    } catch (\Exception $e) {
+        // Rollback the transaction in case of error
+        DB::rollBack();
+        
+        // Return error response
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to create receipt',
+            'error' => $e->getMessage()
+        ], 500);
+    }
+}
+    public function generatePDF($receiptId)
+    {
+        // Fetch the data needed for the receipt, including related items and client
+        $receipt = Receipt::with(['receiptItems', 'client'])->find($receiptId);  // Eager load receiptItems and client
+
+        if (!$receipt) {
+            return abort(404, 'Receipt not found');
+        }
+
     
+        // Pass the receipt along with its related items and client to the view
+        $pdf = app('dompdf.wrapper')->loadView('pdf.invoice', compact('receipt'));
+
+        // Generate and return the PDF
+        return $pdf->download('invoice_' . $receiptId . '.pdf');
+    }
 
 }

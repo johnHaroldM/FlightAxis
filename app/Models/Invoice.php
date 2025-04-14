@@ -30,4 +30,9 @@ class Invoice extends Model
     {
         return $this->belongsTo(User::class, 'user_id');
     }
+
+    public function receipt()
+    {
+        return $this->hasOne(Receipt::class);
+    }
 }

@@ -7,6 +7,8 @@
                 <th>Date Issued</th>
                 <th>Currency</th>
                 <th>Amount</th>
+                <th>Expenses</th>
+                <th>Revenue</th>
                 <th>Status</th>
                 <th>Actions</th>
             </tr>
@@ -19,6 +21,8 @@
                     <td>{{ date('M d, Y', strtotime($invoice->date_issued)) }}</td>
                     <td>{{ $invoice->currency }}</td>
                     <td>{{ number_format($invoice->amount, 2) }}</td>
+                    <td> {{ $invoice->expenses }}</td>
+                    <td> {{ $invoice->revenue }}</td>
                     <td>
                         <select class="form-select form-select-sm status-select fw-semibold rounded-pill shadow-sm"
                                 data-id="{{ $invoice->id }}"
@@ -36,8 +40,9 @@
                                 <i class="bi bi-eye"></i>
                             </button>
                             <button type="button" class="btn btn-sm btn-primary edit-invoice" data-id="{{ $invoice->id }}">
-                                <i class="bi bi-pencil"></i>
-                            </button>
+    <i class="bi bi-pencil"></i>
+</button>
+
                             <button type="button" class="btn btn-sm btn-danger delete-invoice" data-id="{{ $invoice->id }}">
                                 <i class="bi bi-trash"></i>
                             </button>

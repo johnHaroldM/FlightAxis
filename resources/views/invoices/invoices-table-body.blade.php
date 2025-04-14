@@ -9,6 +9,8 @@
     <td>{{ date('M d, Y', strtotime($invoice->date_issued)) }}</td>
     <td>{{ $invoice->currency }}</td>
     <td>{{ number_format($invoice->amount, 2) }}</td>
+    <td> {{ $invoice->expenses }}</td>
+    <td> {{ $invoice->revenue }}</td>
     <td>
         <select class="form-select form-select-sm status-select fw-semibold rounded-pill shadow-sm"
                 data-id="{{ $invoice->id }}"

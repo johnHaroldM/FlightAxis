@@ -4,6 +4,7 @@
 <head>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="//cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="{{ asset('js/invoices.js') }}"></script> <!-- this should contain the ajax -->
 
 <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -54,6 +55,7 @@
     }
 </style>
 </head>
+<div id="pageContainer">
 <div class="container">
     <div class="row justify-content-center">
         <div class="col-md-12">
@@ -86,29 +88,29 @@
                         <div class="tab-pane fade show active" id="active-invoices" role="tabpanel" aria-labelledby="active-invoices-tab">
                                 <div class="row mb-3">
                                 <div class="col-md-6"> {{-- Larger search bar --}}
-            <div class="input-group">
-                <input type="text" id="search" class="form-control" placeholder="Search invoices...">
-                <button class="btn btn-outline-secondary" type="button" id="searchBtn">Search</button>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <select id="statusFilter" class="form-select">
-                <option value="">All Statuses</option>
-                <option value="Done">Done</option>
-                <option value="Offset">Offset</option>
-                <option value="Revised">Revised</option>
-                <option value="Billed">Billed</option>
-                <option value="Cancelled">Cancelled</option>
-            </select>
-        </div>
-        <div class="col-md-3">
-            <select id="clientFilter" class="form-select">
-                <option value="">All Clients</option>
-                @foreach($clients as $client)
-                    <option value="{{ $client->id }}">{{ $client->client_name }}</option>
-                @endforeach
-            </select>
-        </div>
+                                    <div class="input-group">
+                                        <input type="text" id="search" class="form-control" placeholder="Search invoices...">
+                                        <button class="btn btn-outline-secondary" type="button" id="searchBtn">Search</button>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <select id="statusFilter" class="form-select">
+                                        <option value="">All Statuses</option>
+                                        <option value="Done">Done</option>
+                                        <option value="Offset">Offset</option>
+                                        <option value="Revised">Revised</option>
+                                        <option value="Billed">Billed</option>
+                                        <option value="Cancelled">Cancelled</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <select id="clientFilter" class="form-select">
+                                        <option value="">All Clients</option>
+                                        @foreach($clients as $client)
+                                            <option value="{{ $client->id }}">{{ $client->client_name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
                             </div>
 
                             <div id="invoices-table">
@@ -227,6 +229,7 @@
         </div>
     </div>
 </div>
+
 
 <!-- Edit Invoice Modal -->
 <div class="modal fade" id="editInvoiceModal" tabindex="-1" aria-labelledby="editInvoiceModalLabel" aria-hidden="true">
@@ -370,7 +373,11 @@
         </div>
     </div>
 </div>
+<div id="invoiceIndex" style="display: none;">
+    @include('invoices.creation')
+</div>
 
+</div>
 <!-- Delete Confirmation Modal 
 <div class="modal fade" id="deleteInvoiceModal" tabindex="-1" aria-labelledby="deleteInvoiceModalLabel" aria-hidden="true">
     <div class="modal-dialog">

@@ -696,6 +696,41 @@ function addNewRow() {
                 }, 0);
             });
         })
+        $('#receipt_media').on('change', function(e) {
+            const filePreview = $('#file-preview');
+            filePreview.empty();
+            
+            const files = e.target.files;
+            
+            if (files.length > 0) {
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    const reader = new FileReader();
+                    
+                    const fileElement = $('<div class="file-item p-2 border rounded" style="width: 120px"></div>');
+                    
+                    if (file.type.match('image.*')) {
+                        reader.onload = function(e) {
+                            fileElement.append(`
+                                <img src="${e.target.result}" class="img-thumbnail mb-2" style="height: 80px; width: 100%; object-fit: cover;">
+                                <p class="small text-truncate mb-0">${file.name}</p>
+                            `);
+                        };
+                        reader.readAsDataURL(file);
+                    } else {
+                        // For PDFs or other types
+                        fileElement.append(`
+                            <div class="d-flex justify-content-center align-items-center mb-2" style="height: 80px;">
+                                <i class="bi bi-file-earmark-pdf fs-1"></i>
+                            </div>
+                            <p class="small text-truncate mb-0">${file.name}</p>
+                        `);
+                    }
+                    
+                    filePreview.append(fileElement);
+                }
+            }
+        });
 }
 
 
@@ -720,6 +755,36 @@ $(document).on('click', '.edit-invoice', function () {
 
             // Initialize scripts for the new page
             initInvoiceFormScripts();
+        },
+        error: function () {
+            alert('Failed to load invoice page.');
+        }
+    });
+});
+$(document).on('click', '.view-invoice', function () {
+    const invoiceId = $(this).data('id');
+    const csrfToken = $('meta[name="csrf-token"]').attr('content');
+
+    // Optional: show a loading spinner while fetching
+    $('#pageContainer').html(`
+        <div class="text-center my-5">
+            <i class="bi bi-hourglass-split fa-spin"></i> Loading invoice...
+        </div>
+    `);
+
+    $.ajax({
+        url: `/invoices/pdf/${invoiceId}`,
+        method: 'GET',
+        headers: {
+            'X-CSRF-TOKEN': csrfToken
+        },
+        success: function (response) {
+            $('#pageContainer').html(response);
+
+            // Optional: Re-init JS functionality if needed
+            if (typeof initInvoiceFormScripts === 'function') {
+                initInvoiceFormScripts();
+            }
         },
         error: function () {
             alert('Failed to load invoice page.');
@@ -971,13 +1036,20 @@ function initInvoiceAndReceiptHandlers() {
                 if (isValid) {
                     $('#saveReceiptBtn').prop('disabled', true).html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Saving...');
         
+                    // Create FormData from the form element directly
                     const formData = new FormData(document.getElementById('createReceiptForm'));
+                    const fileInput = document.getElementById('receipt_media');
+console.log('Files selected:', fileInput?.files?.length || 0);
+
+// Let's also log what's in the FormData
+for (const pair of formData.entries()) {
+    console.log(pair[0], pair[1]);
+}
                     const endpoint = '/save-receipt'; // <-- Always use the correct one
         
-                    // Add fields
+                    // Add fields that might not be properly captured
                     formData.append('client_id', $('#client_id').val());
                     formData.append('invoice_id', $('#invoice_id').val());
-
                     formData.append('date_issued', $('#date_issued').val());
                     formData.append('currency', $('#currency').val());
                     formData.append('grand_total', $('#grand_total').val());
@@ -1000,17 +1072,19 @@ function initInvoiceAndReceiptHandlers() {
                         formData.append(`units[${index}]`, $(this).find('.unit-qty').val());
                         formData.append(`rates[${index}]`, $(this).find('.rate').val());
                     });
+                    
+                    // File uploads are already included in the FormData object when created from the form element
+                    // The FormData constructor automatically captures all form fields including file inputs
         
                     console.log('👉 Sending to endpoint:', endpoint);
                     console.log('🔥 Final form submit prevented!');
-                
                     
                     $.ajax({
                         url: endpoint,
                         type: 'POST',
                         data: formData,
-                        processData: false,
-                        contentType: false,
+                        processData: false,  // Important for FormData
+                        contentType: false,  // Important for FormData
                         headers: {
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
                         },
@@ -1026,7 +1100,7 @@ function initInvoiceAndReceiptHandlers() {
                                 if (response.receipt_id) {
                                     // Open the PDF download in a new tab
                                     window.open(`/generate-pdf/${response.receipt_id}`, '_blank');
-                            
+                                
                                     // Optionally go to the receipt view too
                                     window.location.href = `/receipts/${response.receipt_id}`;
                                 } else {
@@ -1034,18 +1108,27 @@ function initInvoiceAndReceiptHandlers() {
                                 }
                             });
                             
-                        }
-                        ,
+                        },
                         error: function (xhr) {
                             $('#saveReceiptBtn').prop('disabled', false).html('Save');
+                            
                             if (xhr.responseJSON && xhr.responseJSON.errors) {
                                 const errors = xhr.responseJSON.errors;
+                                let errorMessages = '';
+                    
+                                // Loop through the errors and concatenate them into a single string
                                 for (const field in errors) {
-                                    const errorMsg = errors[field][0];
-                                    const fieldId = field.replace(/\./g, '_').replace(/\[|\]/g, '_');
-                                    $(`#${fieldId}-error`).text(errorMsg).show();
-                                    $(`#${fieldId}`).addClass('is-invalid');
+                                    const errorMsg = errors[field][0];  // Get the first error message for each field
+                                    errorMessages += `${errorMsg}\n`;  // Append error message to the string
                                 }
+                    
+                                // Show the error messages using Swal
+                                Swal.fire({
+                                    icon: 'error',
+                                    title: 'Validation Failed',
+                                    text: errorMessages,  // Show the concatenated error messages
+                                    confirmButtonText: 'OK'
+                                });
                             } else {
                                 Swal.fire({
                                     icon: 'error',
@@ -1080,6 +1163,7 @@ function initInvoiceAndReceiptHandlers() {
             }
         });
     });
+  
 
 }
 // Initialize the combined functionality when document is ready
@@ -1091,3 +1175,61 @@ $(document).ready(function() {
 window.addEventListener('submit', function(e) {
     console.log('🔥 SOMETHING submitted the form!');
 });
+/* Add this to your JS file or in a script tag
+$(document).ready(function() {
+    // Event listener for the view invoice button
+    $(document).on('click', '.view-invoice', function() {
+        const invoiceId = $(this).data('id');
+        const modal = $('#pdfViewerModal');
+        const pdfContainer = $('#pdfContainer');
+        
+        // Clear previous content
+        pdfContainer.html('');
+        
+        // Add loading indicator
+        pdfContainer.html('<div class="text-center"><i class="bi bi-hourglass-split fa-spin"></i> Loading invoice...</div>');
+        
+        // Show modal with slide effect
+        modal.modal('show');
+        
+        // Make AJAX request to get PDF
+        $.ajax({
+            url: `/invoices/pdf/${invoiceId}`,
+            type: 'GET',
+            xhrFields: {
+                responseType: 'blob'
+            },
+            success: function(response) {
+                // Create blob URL for the PDF
+                const blobUrl = URL.createObjectURL(response);
+                
+                // Update the download button's href
+                $('#downloadPdfBtn').attr('href', blobUrl);
+                $('#downloadPdfBtn').attr('download', `invoice_${invoiceId}.pdf`);
+                
+                // Create PDF viewer iframe with slide animation
+                const iframe = $('<iframe>', {
+                    src: blobUrl,
+                    width: '100%',
+                    height: '100%',
+                    style: 'border: none; transform: translateY(20px); opacity: 0; transition: all 0.3s ease;'
+                });
+                
+                // Replace loading indicator with PDF iframe
+                pdfContainer.html('');
+                pdfContainer.append(iframe);
+                
+                // Trigger animation
+                setTimeout(() => {
+                    iframe.css({
+                        'transform': 'translateY(0)',
+                        'opacity': 1
+                    });
+                }, 100);
+            },
+            error: function(xhr) {
+                pdfContainer.html(`<div class="alert alert-danger">Error loading invoice: ${xhr.statusText}</div>`);
+            }
+        });
+    });
+});*/

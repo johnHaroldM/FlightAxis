@@ -31,7 +31,10 @@ class Receipt extends Model
     {
         return $this->hasMany(ReceiptItem::class);
     }
-
+    public function receiptMedia()  // <-- this must match your eager load
+    {
+        return $this->hasMany(ReceiptMedia::class);
+    }
     public function client()  // <-- assuming there's a client_id in your receipts table
     {
         return $this->belongsTo(Client::class);

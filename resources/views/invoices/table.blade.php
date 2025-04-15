@@ -40,9 +40,8 @@
                                 <i class="bi bi-eye"></i>
                             </button>
                             <button type="button" class="btn btn-sm btn-primary edit-invoice" data-id="{{ $invoice->id }}">
-    <i class="bi bi-pencil"></i>
-</button>
-
+                                <i class="bi bi-pencil"></i>
+                            </button>
                             <button type="button" class="btn btn-sm btn-danger delete-invoice" data-id="{{ $invoice->id }}">
                                 <i class="bi bi-trash"></i>
                             </button>

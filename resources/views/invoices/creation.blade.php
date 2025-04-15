@@ -137,7 +137,11 @@
     </style>
 </head>
 <body>
+<a href="{{ route('invoices.index') }}" class="btn btn-secondary me-2">
+                        <i class="bi bi-arrow-left me-1"></i> Back
+                    </a>
     <div class="container invoice-container">
+        
         <form id="createReceiptForm" method="POST" enctype="multipart/form-data">
             <!-- Company Header -->
             <div class="company-header text-center">
@@ -309,6 +313,19 @@
                     </div>
                 </div>
             </div>
+            <!-- File Attachments Section -->
+        <!-- File Attachments Section -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <h5>ATTACHMENTS</h5>
+                    <div class="mb-3">
+                        <label for="receipt_media" class="form-label">Upload Images/Documents</label>
+                        <input type="file" class="form-control" id="receipt_media" name="receipt_media[]" multiple accept="image/*,.pdf">
+                        <div class="form-text">You can upload multiple images or PDF files. Maximum size: 2MB per file.</div>
+                    </div>
+                    <div id="file-preview" class="d-flex flex-wrap gap-2 mt-2"></div>
+                </div>
+            </div>
 
             <!-- Bank Details Section -->
             <div class="bank-details mb-4">
@@ -327,6 +344,9 @@
 
             <div class="row mb-3">
                 <div class="col-12 text-end">
+                    <a href="{{ route('invoices.index') }}" class="btn btn-secondary me-2">
+                        Cancel
+                    </a>
                     <button type="button" id="saveReceiptBtn" class="btn btn-primary">
                         <i class="bi bi-save me-1"></i> Save Invoice
                     </button>

@@ -5,13 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\Receipt;
+use App\Models\ReceiptFile;
 use App\Models\ReceiptItem;
+use App\Models\ReceiptMedia;
 use Barryvdh\DomPDF\PDF;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
-
+use Illuminate\Validation\ValidationException;
 
 class InvoicesController extends Controller
 {
@@ -68,6 +72,7 @@ class InvoicesController extends Controller
     }
     
     
+    
     /**
      * Store a newly created invoice in storage.
      *
@@ -80,12 +85,8 @@ class InvoicesController extends Controller
             'invoice_no' => 'required|unique:invoices',
             'date_issued' => 'required|date',
             'client_id' => 'required|exists:client,id',
-            'currency' => 'required|string|max:3',
-            'amount' => 'required|numeric|min:0',
             'status' => 'required|in:Done,Offset,Revised,Billed,Cancelled',
             'expenses' => 'nullable|numeric|min:0',
-            'revenue' => 'nullable|numeric|min:0',
-            'description' => 'nullable|string'
         ]);
         
         if ($validator->fails()) {
@@ -96,12 +97,8 @@ class InvoicesController extends Controller
         $invoice->invoice_no = $request->invoice_no;
         $invoice->date_issued = $request->date_issued;
         $invoice->client_id = $request->client_id;
-        $invoice->currency = $request->currency;
-        $invoice->amount = $request->amount;
         $invoice->status = $request->status;
         $invoice->expenses = $request->expenses ?? 0;
-        $invoice->revenue = $request->revenue ?? 0;
-        $invoice->description = $request->description;
         $invoice->user_id = Auth::id();
         $invoice->save();
         
@@ -273,99 +270,280 @@ class InvoicesController extends Controller
         return view('invoices.invoices-table-body', compact('invoices'))->render();
     }
     public function storeReceipt(Request $request)
-{
-    // Validate the request data
-    $validated = $request->validate([
-        'client_id' => 'required|exists:client,id',
-        'invoice_no' => 'required|string|max:255|unique:receipts,invoice_id',
-        'date_issued' => 'required|date',
-        'trip_reference' => 'nullable|string|max:255',
-        'operator' => 'nullable|string|max:255',
-        'aircraft_type' => 'nullable|string|max:255',
-        'aircraft_registry' => 'nullable|string|max:255',
-        'remarks' => 'nullable|string',
-        'payment_terms' => 'nullable|string',
-        'currency' => 'required|string|max:10',
-        'grand_total' => 'required|numeric|min:0',
-        'descriptions' => 'required|array',
-        'descriptions.*' => 'required|string',
-        'item_currencies' => 'required|array',
-        'item_currencies.*' => 'required|string|max:10',
-        'unit_prices' => 'required|array',
-        'unit_prices.*' => 'required|numeric|min:0',
-        'units' => 'required|array',
-        'units.*' => 'required|numeric|min:0',
-        'rates' => 'required|array',
-        'rates.*' => 'required|numeric|min:0',
-    ]);
-
-    // Start a database transaction
-    DB::beginTransaction();
-
-    try {
-        // Create the receipt
-        $receipt = new Receipt();
-        $receipt->invoice_id = $request->invoice_id; // not invoice_no
-
-        $receipt->client_id = $request->client_id;
-        $receipt->trip_reference = $request->trip_reference;
-        $receipt->operator = $request->operator;
-        $receipt->aircraft_type = $request->aircraft_type;
-        $receipt->aircraft_registry = $request->aircraft_registry;
-        $receipt->remarks = $request->remarks;
-        $receipt->payment_terms = $request->payment_terms;
-        $receipt->currency = $request->currency;
-        $receipt->grand_total = $request->grand_total;
-        $receipt->save();
-
-        // Save receipt items
-        for ($i = 0; $i < count($request->descriptions); $i++) {
-            $item = new ReceiptItem();
-            $item->receipt_id = $receipt->id;
-            $item->description = $request->descriptions[$i];
-            $item->currency = $request->item_currencies[$i];
-            $item->unit_price = $request->unit_prices[$i];
-            $item->quantity = $request->units[$i];
-            $item->rate = $request->rates[$i];
-            $item->save();
-        }
-
-        // Commit the transaction
-        DB::commit();
-
-        // Return success response
-        return response()->json([
-            'success' => true,
-            'message' => 'Receipt created successfully',
-            'receipt_id' => $receipt->id
+    {
+        // Validate the request data
+        Log::info('File upload check', [
+            'hasFile' => $request->hasFile('receipt_media'),
+            'allFiles' => $request->allFiles(),
+            'fileCount' => $request->file('receipt_media') ? count($request->file('receipt_media')) : 0
         ]);
-    } catch (\Exception $e) {
-        // Rollback the transaction in case of error
-        DB::rollBack();
+        try {
+            // Define custom validation messages
+            $customMessages = [
+                'client_id.required' => 'The client ID is required.',
+                'client_id.exists' => 'The selected client does not exist.',
+                'invoice_id.required' => 'The invoice ID is required.',
+                'date_issued.required' => 'The date issued is required.',
+                'date_issued.date' => 'The date issued must be a valid date.',
+                'currency.required' => 'The currency is required.',
+                'currency.max' => 'The currency must be at most 10 characters.',
+                'grand_total.required' => 'The grand total is required.',
+                'grand_total.numeric' => 'The grand total must be a valid number.',
+                'grand_total.min' => 'The grand total must be at least 0.',
+                'descriptions.required' => 'The descriptions are required.',
+                'descriptions.array' => 'The descriptions must be an array.',
+                'descriptions.*.required' => 'Each description is required.',
+                'descriptions.*.string' => 'Each description must be a string.',
+                'item_currencies.required' => 'The item currencies are required.',
+                'item_currencies.*.required' => 'Each item currency is required.',
+                'item_currencies.*.string' => 'Each item currency must be a string.',
+                'unit_prices.required' => 'The unit prices are required.',
+                'unit_prices.*.required' => 'Each unit price is required.',
+                'unit_prices.*.numeric' => 'Each unit price must be a number.',
+                'units.required' => 'The units are required.',
+                'units.*.required' => 'Each unit is required.',
+                'units.*.numeric' => 'Each unit must be a number.',
+                'rates.required' => 'The rates are required.',
+                'rates.*.required' => 'Each rate is required.',
+                'rates.*.numeric' => 'Each rate must be a number.',
+                'receipt_media.*' => 'Image is too large', // 2MB max
+            ];
         
-        // Return error response
-        return response()->json([
-            'success' => false,
-            'message' => 'Failed to create receipt',
-            'error' => $e->getMessage()
-        ], 500);
+            // Validate the request data - removed 'unique' constraint from invoice_id
+            $validated = $request->validate([
+                'client_id' => 'required|exists:client,id',
+                'invoice_id' => 'required|string|max:255',
+                'date_issued' => 'required|date',
+                'trip_reference' => 'nullable|string|max:255',
+                'operator' => 'nullable|string|max:255',
+                'aircraft_type' => 'nullable|string|max:255',
+                'aircraft_registry' => 'nullable|string|max:255',
+                'remarks' => 'nullable|string',
+                'payment_terms' => 'nullable|string',
+                'currency' => 'required|string|max:10',
+                'grand_total' => 'required|numeric|min:0',
+                'descriptions' => 'required|array',
+                'descriptions.*' => 'required|string',
+                'item_currencies' => 'required|array',
+                'item_currencies.*' => 'required|string|max:10',
+                'unit_prices' => 'required|array',
+                'unit_prices.*' => 'required|numeric|min:0',
+                'units' => 'required|array',
+                'units.*' => 'required|numeric|min:0',
+                'rates' => 'required|array',
+                'rates.*' => 'required|numeric|min:0',
+                'receipt_media.*' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048', // 2MB max
+            ], $customMessages);
+        
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation failed',
+                'errors' => $e->errors(), // Return detailed field errors
+            ], 422);
+        }
+        
+        // Start a database transaction
+        DB::beginTransaction();
+    
+        try {
+            Log::info('Transaction started for receipt creation/update');
+            
+            // Check if receipt with this invoice_id already exists
+            $receipt = Receipt::where('invoice_id', $request->invoice_id)->first();
+            $isUpdate = false;
+            
+            if ($receipt) {
+                // Receipt exists - update it
+                $isUpdate = true;
+                Log::info('Updating existing receipt', ['receipt_id' => $receipt->id]);
+                
+                // Update receipt details
+                $receipt->client_id = $request->client_id;
+                $receipt->trip_reference = $request->trip_reference;
+                $receipt->operator = $request->operator;
+                $receipt->aircraft_type = $request->aircraft_type;
+                $receipt->aircraft_registry = $request->aircraft_registry;
+                $receipt->remarks = $request->remarks;
+                $receipt->payment_terms = $request->payment_terms;
+                $receipt->currency = $request->currency;
+                $receipt->grand_total = $request->grand_total;
+                $receipt->save();
+                
+                // Delete existing receipt items to replace with new ones
+                ReceiptItem::where('receipt_id', $receipt->id)->delete();
+                Log::info('Deleted existing receipt items');
+            } else {
+                // Create new receipt
+                $receipt = new Receipt();
+                $receipt->invoice_id = $request->invoice_id;
+                $receipt->client_id = $request->client_id;
+                $receipt->trip_reference = $request->trip_reference;
+                $receipt->operator = $request->operator;
+                $receipt->aircraft_type = $request->aircraft_type;
+                $receipt->aircraft_registry = $request->aircraft_registry;
+                $receipt->remarks = $request->remarks;
+                $receipt->payment_terms = $request->payment_terms;
+                $receipt->currency = $request->currency;
+                $receipt->grand_total = $request->grand_total;
+                $receipt->save();
+                Log::info('New receipt saved', ['receipt_id' => $receipt->id]);
+            }
+        
+            // Save receipt items (same for both new and update)
+            for ($i = 0; $i < count($request->descriptions); $i++) {
+                $item = new ReceiptItem();
+                $item->receipt_id = $receipt->id;
+                $item->description = $request->descriptions[$i];
+                $item->currency = $request->item_currencies[$i];
+                $item->unit_price = $request->unit_prices[$i];
+                $item->quantity = $request->units[$i];
+                $item->rate = $request->rates[$i];
+                $item->save();
+                Log::info('Saved receipt item', ['index' => $i, 'description' => $item->description]);
+            }
+            
+            // Handle receipt media files
+            if ($request->hasFile('receipt_media')) {
+                if ($isUpdate) {
+                    // Just soft delete the records, don't remove the files
+                    $oldMedia = ReceiptMedia::where('receipt_id', $receipt->id)->get();
+                    foreach ($oldMedia as $media) {
+                        $media->delete(); // Soft delete
+                    }
+                    Log::info('Soft deleted old receipt media');
+                }
+            
+                // Process new media files
+                foreach ($request->file('receipt_media') as $file) {
+                    $filename = time() . '_' . $file->getClientOriginalName();
+                    $path = $file->storeAs('receipt_media', $filename, 'public');
+            
+                    $media = new ReceiptMedia();
+                    $media->receipt_media = $path;
+                    $media->receipt_id = $receipt->id;
+                    $media->save();
+            
+                    Log::info('Saved receipt media', ['filename' => $filename, 'path' => $path]);
+                }
+            }
+            
+        
+            // Update the invoice table
+            $invoice = Invoice::find($request->invoice_id);
+            if ($invoice) {
+                $grandTotal = $request->grand_total;
+                $expenses = $invoice->expenses ?? 0;
+                $revenue = $grandTotal - $expenses;
+            
+                $invoice->amount = $grandTotal;
+                $invoice->revenue = $revenue;
+                $invoice->currency = $request->currency;
+                $invoice->save();
+            
+                Log::info('Invoice updated via Eloquent', [
+                    'invoice_id' => $invoice->id,
+                    'amount' => $grandTotal,
+                    'expenses' => $expenses,
+                    'revenue' => $revenue,
+                ]);
+            } else {
+                Log::warning('Invoice not found via Eloquent', ['invoice_id' => $request->invoice_id]);
+            }
+        
+            DB::commit();
+            $actionMsg = $isUpdate ? 'updated' : 'created';
+            Log::info("Transaction committed successfully - receipt {$actionMsg}");
+        
+            return response()->json([
+                'success' => true,
+                'message' => "Receipt {$actionMsg} successfully",
+                'receipt_id' => $receipt->id,
+                'updated' => $isUpdate
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Transaction failed', ['error' => $e->getMessage()]);
+        
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to process receipt',
+                'error' => $e->getMessage()
+            ], 500);
+        }
     }
-}
     public function generatePDF($receiptId)
     {
-        // Fetch the data needed for the receipt, including related items and client
-        $receipt = Receipt::with(['receiptItems', 'client'])->find($receiptId);  // Eager load receiptItems and client
-
+        // Retrieve the receipt along with its related items, client, and receipt media
+        $receipt = Receipt::with(['receiptItems', 'client', 'receiptMedia'])->find($receiptId);
+    
         if (!$receipt) {
             return abort(404, 'Receipt not found');
         }
+    
+        $fileName = 'invoice_' . $receiptId . '.pdf';
+        $relativePath = 'receipts/' . $fileName;
+        $fullStoragePath = storage_path('app/public/' . $relativePath);
+    
+        // Generate the PDF using the receipt data
+        $pdf = app('dompdf.wrapper')->loadView('pdf.invoice', ['receipt' => $receipt]);
+    
+        // Always overwrite the PDF file in storage
+        Storage::disk('public')->put($relativePath, $pdf->output());
+    
+        // Update or create the file record in the database
+        ReceiptFile::updateOrCreate(
+            ['receipt_id' => $receipt->id],
+            ['file_path' => 'storage/' . $relativePath]
+        );
+    
+        Log::info("PDF (re)generated and saved for receipt ID: $receiptId");
+    
+        return response()->download($fullStoragePath);
+    }
+
+
+   public function getPdf($invoiceId)
+{
+    // Fetch the receipt using invoice_id
+    $receipt = Receipt::with(['receiptItems', 'client', 'receiptMedia'])
+                      ->where('invoice_id', $invoiceId)
+                      ->first();
+
+    if (!$receipt) {
+        return response()->view('errors.404', [], 404);
+    }
+
+    $fileName = 'invoice_' . $invoiceId . '.pdf';
+    $relativePath = 'receipts/' . $fileName;
+    $fullStoragePath = storage_path('app/public/' . $relativePath);
+    $publicUrl = asset('storage/' . $relativePath);
+
+    // Generate the PDF only if it doesn't exist
+    if (!Storage::disk('public')->exists($relativePath)) {
+        $pdf = app('dompdf.wrapper')->loadView('pdf.invoice', ['receipt' => $receipt]);
+
+        // Save the PDF
+        Storage::disk('public')->put($relativePath, $pdf->output());
+
+        Log::info("PDF generated and saved for invoice ID: $invoiceId");
+    } else {
+        Log::info("PDF already exists for invoice ID: $invoiceId");
+    }
+
+    // Update or create the record in receipt_files table
+    ReceiptFile::updateOrCreate(
+        ['receipt_id' => $receipt->id],
+        ['file_path' => 'storage/' . $relativePath]
+    );
+
+    // Return a Blade view to display the PDF in an iframe
+    return view('pdf.invoicepdfview', [
+        'pdfPath' => $publicUrl,
+        'fileName' => $fileName,
+    ]);
+}
 
     
-        // Pass the receipt along with its related items and client to the view
-        $pdf = app('dompdf.wrapper')->loadView('pdf.invoice', compact('receipt'));
-
-        // Generate and return the PDF
-        return $pdf->download('invoice_' . $receiptId . '.pdf');
-    }
 
 }

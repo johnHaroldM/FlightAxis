@@ -36,6 +36,8 @@ Route::delete('/invoices/{id}', [InvoicesController::class, 'destroy']);
 Route::put('/invoices/{id}/status', [InvoicesController::class, 'updateStatus'])->name('invoices.updateStatus');
 Route::post('/save-receipt', [InvoicesController::class, 'storeReceipt'])->name('receipt.store');
 Route::get('/generate-pdf/{receiptId}', [InvoicesController::class, 'generatePDF']);
+Route::get('/invoices/pdf/{id}', [InvoicesController::class, 'getPdf'])->name('invoice.view');
+
 
 Route::resource('invoices', InvoicesController::class);
 

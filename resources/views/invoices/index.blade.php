@@ -187,38 +187,11 @@
                         </div>
                     </div>
                     <div class="row mb-3">
-                    <div class="col-md-6">
-                        <label for="currency" class="form-label">Currency</label>
-                        <select class="form-select" id="currency" name="currency" required>
-                            <option value="">Select a currency</option>
-                        </select>
-                        <div class="invalid-feedback" id="currency-error"></div>
-                    </div>
-
-
-
-                        <div class="col-md-6">
-                            <label for="amount" class="form-label">Amount</label>
-                            <input type="number" step="0.01" class="form-control" id="amount" name="amount" required>
-                            <div class="invalid-feedback" id="amount-error"></div>
-                        </div>
-                    </div>
-                    <div class="row mb-3">
                         <div class="col-md-6">
                             <label for="expenses" class="form-label">Expenses</label>
                             <input type="number" step="0.01" class="form-control" id="expenses" name="expenses">
                             <div class="invalid-feedback" id="expenses-error"></div>
                         </div>
-                        <div class="col-md-6">
-                            <label for="revenue" class="form-label">Revenue</label>
-                            <input type="number" step="0.01" class="form-control" id="revenue" name="revenue">
-                            <div class="invalid-feedback" id="revenue-error"></div>
-                        </div>
-                    </div>
-                    <div class="mb-3">
-                        <label for="description" class="form-label">Description</label>
-                        <textarea class="form-control" id="description" name="description" rows="3"></textarea>
-                        <div class="invalid-feedback" id="description-error"></div>
                     </div>
                 </form>
             </div>
@@ -376,8 +349,8 @@
 <div id="invoiceIndex" style="display: none;">
     @include('invoices.creation')
 </div>
+<!-- PDF Viewer Modal -->
 
-</div>
 <!-- Delete Confirmation Modal 
 <div class="modal fade" id="deleteInvoiceModal" tabindex="-1" aria-labelledby="deleteInvoiceModalLabel" aria-hidden="true">
     <div class="modal-dialog">

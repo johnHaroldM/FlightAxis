@@ -8,15 +8,14 @@ use Illuminate\Support\Facades\Log;
 class ClientController extends Controller
 {
       // Display a listing of the clients
-      public function index()
-      {
-          // Fetch all clients ordered by client_name
-          $clients = Client::orderBy('client_name')->get();
-          
-          // Return the 'clients.index' view with the clients data
-          return view('clients.index', compact('clients'));
-      }
-  
+ public function index()
+{
+    // Fetch all clients with their addresses, ordered by client_name
+    $clients = Client::with('address')->orderBy('client_name')->get();
+    
+    // Return the 'clients.index' view with the clients data
+    return view('clients.index', compact('clients'));
+}
       // Show the form for creating a new client
       public function create()
       {
@@ -26,21 +25,42 @@ class ClientController extends Controller
   
       // Store a newly created client in the database
       public function store(Request $request)
-      {
-          // Validate the incoming data
-          $request->validate([
-              'client_name' => 'required|string|max:255'
-          ]);
-  
-          // Create a new client
-          Client::create([
-              'client_name' => $request->client_name
-          ]);
-  
-          // Redirect to clients.index with a success message
-          return redirect()->route('clients.index')
-              ->with('success', 'Client added successfully');
-      }
+{
+    // Validate the incoming data
+    $request->validate([
+        'client_name' => 'required|string|max:255',
+        'building_no' => 'nullable|string|max:50',
+        'street' => 'nullable|string|max:255',
+        'city' => 'nullable|string|max:100',
+        'region' => 'nullable|string|max:100',
+        'postal_code' => 'nullable|string|max:20',
+        'country' => 'nullable|string|max:100'
+    ]);
+
+    // Create a new client and get the instance
+    $client = Client::create([
+        'client_name' => $request->client_name
+    ]);
+
+    // Create the associated address if at least one address field is provided
+    if ($request->filled('building_no') || $request->filled('street') || 
+        $request->filled('city') || $request->filled('region') || 
+        $request->filled('postal_code') || $request->filled('country')) {
+        
+        $client->address()->create([
+            'building_no' => $request->building_no,
+            'street' => $request->street,
+            'city' => $request->city,
+            'region' => $request->region,
+            'postal_code' => $request->postal_code,
+            'country' => $request->country
+        ]);
+    }
+
+    // Redirect to clients.index with a success message
+    return redirect()->route('clients.index')
+        ->with('success', 'Client added successfully with address information');
+}
   
       // Show the form for editing the specified client
       public function edit(Client $client)
@@ -54,18 +74,44 @@ class ClientController extends Controller
       {
           // Validate the incoming data
           $request->validate([
-              'client_name' => 'required|string|max:255'
+              'client_name' => 'required|string|max:255',
+              'building_no' => 'nullable|string|max:255',
+              'street' => 'nullable|string|max:255',
+              'city' => 'nullable|string|max:255',
+              'region' => 'nullable|string|max:255',
+              'postal_code' => 'nullable|string|max:255',
+              'country' => 'nullable|string|max:255',
           ]);
-  
-          // Update the client's details
+      
+          // Update the client
           $client->update([
               'client_name' => $request->client_name
           ]);
-  
-          // Redirect to clients.index with a success message
+      
+          // Prepare address data
+          $addressData = $request->only([
+              'building_no',
+              'street',
+              'city',
+              'region',
+              'postal_code',
+              'country'
+          ]);
+      
+          // Update or create the address
+          $address = $client->address()->first(); // For hasMany; use ->address if hasOne
+      
+          if ($address) {
+              $address->update($addressData);
+          } else {
+              $client->address()->create($addressData);
+          }
+      
+          // Redirect
           return redirect()->route('clients.index')
               ->with('success', 'Client updated successfully');
       }
+      
   
       // Delete the specified client from the database
       public function destroy(Client $client)

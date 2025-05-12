@@ -23,4 +23,10 @@ class Client extends Model
     {
         return $this->hasMany(Invoice::class, 'client_id');
     }
+    // In Client.php model
+    public function address()
+    {
+        return $this->hasMany(ClientAddress::class);
+    }
+    
 }

@@ -27,10 +27,10 @@ class Receipt extends Model
         return $this->belongsTo(Invoice::class);
     }
     
-    public function receiptItems()  // <-- this must match your eager load
-    {
-        return $this->hasMany(ReceiptItem::class);
-    }
+    public function receiptItems()
+{
+    return $this->hasMany(ReceiptItem::class);
+}
     public function receiptMedia()  // <-- this must match your eager load
     {
         return $this->hasMany(ReceiptMedia::class);
@@ -39,4 +39,14 @@ class Receipt extends Model
     {
         return $this->belongsTo(Client::class);
     }
+    // In your Receipt model:
+    public function currencyConversions()
+    {
+        return $this->morphMany(CurrencyConversion::class, 'convertible');
+    }
+    public function bankAccount()
+    {
+        return $this->belongsTo(BankAccount::class);
+    }
+
 }

@@ -1,9 +1,60 @@
 <head>
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <style>
+    .action-buttons {
+        gap: 4px;
+    }
+    
+    .action-btn {
+        background-color: transparent;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
+        border-radius: 4px;
+    }
+    
+    .view-btn {
+        border: 1px solid #0891b2;
+        color: #0891b2;
+    }
+    
+    .view-btn:hover {
+        background-color: #f0fdff;
+        border-color: #066b82;
+        color: #066b82;
+    }
+    
+    .edit-btn {
+        border: 1px solid #1e40af;
+        color: #1e40af;
+    }
+    
+    .edit-btn:hover {
+        background-color: #f0f5ff;
+        border-color: #1733a0;
+        color: #1733a0;
+    }
+    
+    .delete-btn {
+        border: 1px solid #b91c1c;
+        color: #b91c1c;
+    }
+    
+    .delete-btn:hover {
+        background-color: #fff5f5;
+        border-color: #9b1515;
+        color: #9b1515;
+    }
+</style>
 </head>
 
 @foreach($invoices as $invoice)
 <tr>
+<td>{{ $invoice->gross_month }}</td>
     <td>{{ $invoice->invoice_no }}</td>
     <td>{{ $invoice->client->client_name }}</td>
     <td>{{ date('M d, Y', strtotime($invoice->date_issued)) }}</td>
@@ -23,17 +74,19 @@
         </select>
     </td>
     <td>
-        <div class="btn-group" role="group">
-            <button type="button" class="btn btn-sm btn-info view-invoice" data-id="{{ $invoice->id }}">
-                <i class="bi bi-eye"></i>
-            </button>
-            <button type="button" class="btn btn-sm btn-primary edit-invoice" data-id="{{ $invoice->id }}">
-                <i class="bi bi-pencil"></i>
-            </button>
-            <button type="button" class="btn btn-sm btn-danger delete-invoice" data-id="{{ $invoice->id }}">
-                <i class="bi bi-trash"></i>
-            </button>
-        </div>
+    <div class="btn-group action-buttons" role="group">
+                        <button type="button" class="btn btn-sm action-btn view-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="View Details">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm action-btn edit-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="Edit Invoice">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        @if(userHasPermission('delete_invoice'))
+                        <button type="button" class="btn btn-sm action-btn delete-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="Delete Invoice">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                        @endif
+                    </div>
     </td>
 </tr>
 @endforeach

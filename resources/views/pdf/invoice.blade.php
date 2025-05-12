@@ -18,11 +18,41 @@ body {
     color: #333;
     margin: 0;
     padding: 0;
+    position: relative;
+    min-height: 100%;
+}
+/* Add this to your CSS */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  margin-right: -10px;
+  margin-left: -10px;
+  width: 100%;
+  clear: both;
 }
 
+.col-6 {
+  width: 50%;
+  float: left;
+  padding: 0 10px;
+  box-sizing: border-box;
+}
+
+/* This ensures the row doesn't collapse */
+.row::after {
+  content: "";
+  display: table;
+  clear: both;
+}
+
+/* Add some margin between sections */
+.row + .row {
+  margin-top: 15px;
+}
 .container {
     width: 100%;
-    padding: 10px;
+    padding: 10px 15px;
+    margin-bottom: 60px; /* Space for the footer */
 }
 
 .company-header {
@@ -59,16 +89,8 @@ body {
     margin-bottom: 8px;
 }
 
-.row {
-    display: flex;
-    margin-bottom: 8px;
-    width: 100%;
-}
 
-.col-6 {
-    width: 50%;
-    padding: 0 5px;
-}
+
 
 .bill-to {
     padding: 8px;
@@ -174,13 +196,19 @@ tr:nth-child(even) {
 }
 
 .footer {
-    margin-top: 10px;
+    position: fixed; /* Changed from absolute to fixed */
+    bottom: 15px;
+    left: 15px;
+    right: 15px;
     text-align: center;
     font-size: 8pt;
     color: #777;
     border-top: 1px solid #ddd;
     padding-top: 5px;
+    height: 50px; /* Define a fixed height for the footer */
 }
+
+
 
 .payment-terms {
     margin-bottom: 8px;
@@ -224,6 +252,7 @@ tr:nth-child(even) {
     width: 100%;
     position: relative;
     padding: 10px;
+    padding-bottom: 60px; /* Same value as container padding-bottom */
 }
 
 /* Attachment number styling */
@@ -303,6 +332,7 @@ tr:nth-child(even) {
         height: 640px !important;
     }
 }
+
 </style>
 </head>
 <body>
@@ -328,7 +358,20 @@ tr:nth-child(even) {
                 <h6>BILL TO:</h6>
                 <div class="info-content">
                     <strong>{{ $receipt->invoice->client->client_name }}</strong><br>
-                    {{ $receipt->invoice->client->address ?? 'No address provided' }}<br>
+                    @php
+    $address = $receipt->invoice->client->address->first();
+@endphp
+
+@if ($address)
+    {{ $address->building_no }} {{ $address->street }}<br>
+    {{ $address->city }}, {{ $address->region }} {{ $address->postal_code }}<br>
+    {{ $address->country }}
+@else
+    No address provided
+@endif
+
+
+
                     @if($receipt->invoice->client->contact_person)
                     Contact: {{ $receipt->invoice->client->contact_person }}<br>
                     @endif
@@ -444,23 +487,29 @@ tr:nth-child(even) {
     </div>
     
     <!-- Bank Details Section -->
+    @if($receipt->bankAccount)
     <div class="bank-details">
         <h5>BANK DETAILS</h5>
-        <div class="bank-info">
-            <p><strong>Bank Name:</strong> **** &nbsp;&nbsp; <strong>Account Name:</strong> Flight Axis Document Processing & Air Transport Services</p>
-            <p><strong>Dollar Account No.:</strong> **** &nbsp;&nbsp; <strong>Swift Code:</strong> ****</p>
-        </div>
+        <p><strong>Bank Name:</strong> {{ $receipt->bankAccount->bank_name }}</p>
+        <p><strong>Account Name:</strong> {{ $receipt->bankAccount->account_name }}</p>
+        <p><strong>Dollar Account No.:</strong> {{ $receipt->bankAccount->account_number }}</p>
+        <p><strong>Swift Code:</strong> {{ $receipt->bankAccount->swift_code }}</p>
     </div>
+@endif
+
+
+
     
     <!-- Footer Section -->
-    <div class="footer">
-        <p>Thank you for your business! This is a computer-generated document and does not require a signature.</p>
-        <p>For any inquiries regarding this invoice, please contact us at support@flightaxis.com</p>
-        
-        @if($receipt->receiptMedia->count() > 0)
-        <p>Attachments: {{ $receipt->receiptMedia->count() }} (see following pages)</p>
-        @endif
-    </div>
+   <!-- Change your footer section to this -->
+<div class="footer">
+    <p>Thank you for your business! This is a computer-generated document and does not require a signature.</p>
+    <p>For any inquiries regarding this invoice, please contact us at support@flightaxis.com</p>
+    
+    @if($receipt->receiptMedia->count() > 0)
+    <p>Attachments: {{ $receipt->receiptMedia->count() }} (see following pages)</p>
+    @endif
+</div>
 </div>
 
 <!-- Numbered attachments with consistent image size -->

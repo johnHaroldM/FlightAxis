@@ -75,11 +75,13 @@
                                     data-bs-target="#active-invoices" type="button" role="tab" 
                                     aria-controls="active-invoices" aria-selected="true">Active Invoices</button>
                         </li>
+                        @if(userHasPermission('delete_invoice'))
                         <li class="nav-item" role="presentation">
                             <button class="nav-link" id="deleted-invoices-tab" data-bs-toggle="tab" 
                                     data-bs-target="#deleted-invoices" type="button" role="tab" 
                                     aria-controls="deleted-invoices" aria-selected="false">Deleted Invoices</button>
                         </li>
+                        @endif
                     </ul>
 
                     <!-- Tab Content -->
@@ -87,11 +89,13 @@
                         <!-- Active Invoices Tab -->
                         <div class="tab-pane fade show active" id="active-invoices" role="tabpanel" aria-labelledby="active-invoices-tab">
                                 <div class="row mb-3">
-                                <div class="col-md-6"> {{-- Larger search bar --}}
-                                    <div class="input-group">
-                                        <input type="text" id="search" class="form-control" placeholder="Search invoices...">
-                                        <button class="btn btn-outline-secondary" type="button" id="searchBtn">Search</button>
-                                    </div>
+                                <div class="col-md-6">
+                                    <form action="{{ route('invoices.index') }}" method="GET">
+                                        <div class="input-group">
+                                            <input type="text" id="search" name="search" class="form-control" placeholder="Search invoices..." value="{{ request('search') }}">
+                                            <button class="btn btn-outline-secondary" type="submit">Search</button>
+                                        </div>
+                                    </form>
                                 </div>
                                 <div class="col-md-3">
                                     <select id="statusFilter" class="form-select">
@@ -104,10 +108,12 @@
                                     </select>
                                 </div>
                                 <div class="col-md-3">
-                                    <select id="clientFilter" class="form-select">
+                                    <select id="clientFilter" name="client_id" class="form-select">
                                         <option value="">All Clients</option>
                                         @foreach($clients as $client)
-                                            <option value="{{ $client->id }}">{{ $client->client_name }}</option>
+                                            <option value="{{ $client->id }}" {{ request('client_id') == $client->id ? 'selected' : '' }}>
+                                                {{ $client->client_name }}
+                                            </option>
                                         @endforeach
                                     </select>
                                 </div>
@@ -145,59 +151,131 @@
 <div class="modal fade" id="createInvoiceModal" tabindex="-1" aria-labelledby="createInvoiceModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="createInvoiceModalLabel">Create New Invoice</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="createInvoiceModalLabel">
+                    <i class="fas fa-file-invoice me-2"></i>Create New Invoice
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <form id="createInvoiceForm">
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <label for="invoice_no" class="form-label">Invoice Number</label>
-                            <input type="text" class="form-control" id="invoice_no" name="invoice_no" required>
-                            <div class="invalid-feedback" id="invoice_no-error"></div>
+                <form id="createInvoiceForm" >
+                    <!-- Invoice Details Section -->
+                    <div class="card mb-4">
+                        <div class="card-header bg-light">
+                            <h6 class="mb-0">Invoice Details</h6>
                         </div>
-                        <div class="col-md-6">
-                            <label for="date_issued" class="form-label">Date Issued</label>
-                            <input type="date" class="form-control" id="date_issued" name="date_issued" required>
-                            <div class="invalid-feedback" id="date_issued-error"></div>
-                        </div>
-                    </div>
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <label for="client_id" class="form-label">Client</label>
-                            <select class="form-select" id="client_id" name="client_id" required>
-                                <option value="">Select Client</option>
-                                @foreach($clients as $client)
-                                    <option value="{{ $client->id }}">{{ $client->client_name }}</option>
-                                @endforeach
-                            </select>
-                            <div class="invalid-feedback" id="client_id-error"></div>
-                        </div>
-                        <div class="col-md-6">
-                            <label for="status" class="form-label">Status</label>
-                            <select class="form-select" id="status" name="status" required>
-                                <option value="Done">Done</option>
-                                <option value="Offset">Offset</option>
-                                <option value="Revised">Revised</option>
-                                <option value="Billed">Billed</option>
-                                <option value="cancelled">Cancelled</option>
-                            </select>
-                            <div class="invalid-feedback" id="status-error"></div>
+                        <div class="card-body">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="invoice_no" class="form-label fw-semibold">Invoice Number</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text"><i class="fas fa-hashtag"></i></span>
+                                        <input type="text" class="form-control" id="invoice_no" name="invoice_no" placeholder="INV-0001" required>
+                                    </div>
+                                    <div class="invalid-feedback" id="invoice_no-error"></div>
+                                </div>
+                                
+                                <div class="col-md-6">
+                                    <label for="date_issued" class="form-label fw-semibold">Date Issued</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text"><i class="fas fa-calendar-alt"></i></span>
+                                        <input type="date" class="form-control" id="date_issued" name="date_issued" required>
+                                    </div>
+                                    <div class="invalid-feedback" id="date_issued-error"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <label for="expenses" class="form-label">Expenses</label>
-                            <input type="number" step="0.01" class="form-control" id="expenses" name="expenses">
-                            <div class="invalid-feedback" id="expenses-error"></div>
+                    
+                    <!-- Client & Status Section -->
+                    <div class="card mb-4">
+                        <div class="card-header bg-light">
+                            <h6 class="mb-0">Client & Status</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="client_id" class="form-label fw-semibold">Client</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text"><i class="fas fa-building"></i></span>
+                                        <select class="form-select" id="client_id" name="client_id" required>
+                                            <option value="">Select Client</option>
+                                            @foreach($clients as $client)
+                                                <option value="{{ $client->id }}">{{ $client->client_name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="invalid-feedback" id="client_id-error"></div>
+                                </div>
+                                
+                                <div class="col-md-6">
+                                    <label for="status" class="form-label fw-semibold">Status</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text"><i class="fas fa-tasks"></i></span>
+                                        <select class="form-select" id="status" name="status" required>
+                                            <option value="Done">Done</option>
+                                            <option value="Offset">Offset</option>
+                                            <option value="Revised">Revised</option>
+                                            <option value="Billed">Billed</option>
+                                            <option value="Cancelled">Cancelled</option>
+                                        </select>
+                                    </div>
+                                    <div class="invalid-feedback" id="status-error"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Financial Details Section -->
+                    <div class="card mb-3">
+                        <div class="card-header bg-light">
+                            <h6 class="mb-0">Financial Details</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="expenses" class="form-label fw-semibold">Expenses</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text"><i class="fas fa-dollar-sign"></i></span>
+                                        <input type="number" step="0.01" class="form-control" id="expenses" name="expenses" placeholder="0.00">
+                                    </div>
+                                    <div class="invalid-feedback" id="expenses-error"></div>
+                                </div>
+                                
+                                <div class="col-md-6">
+                                    <label for="gross_month" class="form-label fw-semibold">Gross Month</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text"><i class="fas fa-calendar-check"></i></span>
+                                        <select class="form-select" id="gross_month" name="gross_month" required>
+                                            <option value="">Select Month</option>
+                                            <option value="January">January</option>
+                                            <option value="February">February</option>
+                                            <option value="March">March</option>
+                                            <option value="April">April</option>
+                                            <option value="May">May</option>
+                                            <option value="June">June</option>
+                                            <option value="July">July</option>
+                                            <option value="August">August</option>
+                                            <option value="September">September</option>
+                                            <option value="October">October</option>
+                                            <option value="November">November</option>
+                                            <option value="December">December</option>
+                                        </select>
+                                    </div>
+                                    <div class="invalid-feedback" id="gross_month-error"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </form>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                <button type="button" class="btn btn-primary" id="saveInvoiceBtn">Save Invoice</button>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Cancel
+                </button>
+                <button type="button" class="btn btn-primary" id="saveInvoiceBtn">
+                    <i class="fas fa-save me-1"></i>Save Invoice
+                </button>
             </div>
         </div>
     </div>
@@ -350,7 +428,23 @@
     @include('invoices.creation')
 </div>
 <!-- PDF Viewer Modal -->
-
+<div id="pdfViewerModal" class="modal fade" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Invoice Preview</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="pdfContainer" style="height: 600px;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <a id="downloadPdfBtn" href="#" class="btn btn-primary">Download</a>
+            </div>
+        </div>
+    </div>
+</div>
 <!-- Delete Confirmation Modal 
 <div class="modal fade" id="deleteInvoiceModal" tabindex="-1" aria-labelledby="deleteInvoiceModalLabel" aria-hidden="true">
     <div class="modal-dialog">

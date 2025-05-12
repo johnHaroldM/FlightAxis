@@ -2,75 +2,138 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container mt-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="mb-0">Clients</h5>
-        <a href="{{ route('clients.create') }}" class="btn btn-primary btn-sm">
-            <i class="fas fa-plus"></i> Add Client
+<head>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="//cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script src="{{ asset('js/invoices.js') }}"></script> <!-- this should contain the ajax -->
+</head>
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h4 class="fw-bold mb-0">Client Management</h4>
+        <a href="{{ route('clients.create') }}" class="btn btn-primary">
+            <i class="fas fa-plus me-1"></i> New Client
         </a>
     </div>
 
-    @if($clients->count() > 0)
-        <div class="table-responsive">
-        <ul class="nav nav-tabs mb-3" id="clientTabs">
-    <li class="nav-item">
-        <a class="nav-link active" href="#" id="active-tab">Active Clients</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="#" id="deleted-tab">Deleted Clients</a>
-    </li>
-</ul>
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <ul class="nav nav-tabs custom-tabs border-0" id="clientTabs">
+                <li class="nav-item">
+                    <a class="nav-link active border-0" href="#" id="active-tab">Active Clients</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link border-0" href="#" id="deleted-tab">Archived Clients</a>
+                </li>
+            </ul>
 
-<div id="deleted-clients-section" style="display: none;">
-    <div class="text-center text-muted">
-        <i class="fas fa-spinner fa-spin"></i> Loading deleted clients...
+            <div id="deleted-clients-section" class="p-4" style="display: none;">
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2 text-muted">Loading archived clients...</p>
+                </div>
+            </div>
+
+            <div id="active-clients-section">
+                @if($clients->count() > 0)
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-4">#</th>
+                                    <th>Client Name</th>
+                                    <th>Address</th>
+                                    <th class="text-end pe-4">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($clients as $client)
+                                    <tr>
+                                        <td class="ps-4">{{ $loop->iteration }}</td>
+                                        <td>{{ $client->client_name }}</td>
+                                        <td>
+                                            @if($client->address->count() > 0)
+                                                @foreach($client->address as $address)
+                                                    <div class="mb-1">
+                                                        @if($address->building_no){{ $address->building_no }}@endif
+                                                        @if($address->street) {{ $address->street }}@endif
+                                                        @if($address->city), {{ $address->city }}@endif
+                                                        @if($address->region), {{ $address->region }}@endif
+                                                        @if($address->postal_code), {{ $address->postal_code }}@endif
+                                                        @if($address->country), {{ $address->country }}@endif
+                                                    </div>
+                                                @endforeach
+                                            @else
+                                                <span class="text-muted">No address available</span>
+                                            @endif
+                                        </td>
+                                        <td class="text-end pe-4">
+                                            <div class="btn-group" role="group">
+                                                <a href="{{ route('clients.edit', $client->id) }}" class="btn btn-outline-secondary btn-sm" title="Edit">
+                                                    <i class="fas fa-edit"></i>
+                                                </a>
+                                                <button type="button" class="btn btn-outline-danger btn-sm" onclick="confirmDelete({{ $client->id }})" title="Delete">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                                <form id="delete-form-{{ $client->id }}" action="{{ route('clients.destroy', $client->id) }}" method="POST" style="display: none;">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <div class="p-5 text-center">
+                        <div class="mb-3">
+                            <i class="fas fa-users fa-3x text-muted"></i>
+                        </div>
+                        <h5>No clients found</h5>
+                        <p class="text-muted mb-3">Get started by adding your first client</p>
+                        <a href="{{ route('clients.create') }}" class="btn btn-primary">
+                            <i class="fas fa-plus me-1"></i> Add Client
+                        </a>
+                    </div>
+                @endif
+            </div>
+        </div>
     </div>
 </div>
 
-<div id="active-clients-section">
+<style>
+    .custom-tabs .nav-link {
+        color: #6c757d;
+        padding: 1rem 1.5rem;
+        font-weight: 500;
+        border-radius: 0;
+        position: relative;
+    }
 
-            <table class="table table-striped table-hover">
-                <thead>
-                    <tr>
-                        <th>#</th>
-                        <th>Client Name</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($clients as $client)
-                        <tr>
-                            <td>{{ $loop->iteration }}</td>
-                            <td>{{ $client->client_name }}</td>
-                            <td>
-                                <div class="btn-group" role="group">
-                                    <a href="{{ route('clients.edit', $client->id) }}" class="btn btn-warning btn-sm">
-                                        <i class="fas fa-edit"></i>
-                                    </a>
-                                    <button type="button" class="btn btn-danger btn-sm" 
-                                            onclick="confirmDelete({{ $client->id }})">
-                                        <i class="fas fa-trash"></i>
-                                    </button>
-                                    <form id="delete-form-{{ $client->id }}" 
-                                          action="{{ route('clients.destroy', $client->id) }}" 
-                                          method="POST" style="display: none;">
-                                        @csrf
-                                        @method('DELETE')
-                                    </form>
-                                </div>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-            </div>
-        </div>
-    @else
-        <div class="alert alert-info">
-            No clients found. <a href="{{ route('clients.create') }}">Add your first client</a>.
-        </div>
-    @endif
-</div>
+    .custom-tabs .nav-link.active {
+        color: #0d6efd;
+        background-color: transparent;
+        font-weight: 600;
+    }
+
+    .custom-tabs .nav-link.active::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        background-color: #0d6efd;
+    }
+
+    .table > :not(caption) > * > * {
+        padding: 0.75rem 0.5rem;
+    }
+</style>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 

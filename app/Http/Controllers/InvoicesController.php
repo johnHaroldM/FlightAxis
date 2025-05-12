@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BankAccount;
 use App\Models\Client;
+use App\Models\CompanyAddress;
 use App\Models\Invoice;
 use App\Models\Receipt;
 use App\Models\ReceiptFile;
 use App\Models\ReceiptItem;
 use App\Models\ReceiptMedia;
+use App\Services\CurrencyConversionService;
 use Barryvdh\DomPDF\PDF;
+use App\Traits\ChecksDynamicPermissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -24,13 +28,36 @@ class InvoicesController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
+    use ChecksDynamicPermissions;
     public function index(Request $request)
     {
-        $query = Invoice::with(['client', 'user']);
+        // Debug request data
+        Log::info('Request data:', $request->all());
+    
+        // Get the current user using your custom trait method
+        $user = $this->getCurrentUser();  // Assuming getCurrentUser() is available via the trait
         
+        if (!$user) {
+            abort(403, 'User not found');
+        }
+    
+        // Check if the user is an admin using your custom logic
+        $isAdmin = $user->hasPermission('admin');  // Assuming 'admin' is the permission related to admin role
+        
+        // Start query
+        $query = Invoice::with(['client', 'user']);
+    
+        // If the user is not an admin, filter invoices based on the user's ID
+        if (!$isAdmin) {
+            Log::info('Non-admin user detected, filtering invoices based on user client_id');
+            $query->where('user_id', $user->id);  // Assuming each invoice is associated with a user
+        }
+    
         // Search
         if ($request->has('search') && $request->search != '') {
             $search = $request->search;
+            Log::info('Search term detected:', ['term' => $search]);
+    
             $query->where(function($q) use ($search) {
                 $q->where('invoice_no', 'like', "%{$search}%")
                   ->orWhere('description', 'like', "%{$search}%")
@@ -38,41 +65,72 @@ class InvoicesController extends Controller
                       $subq->where('client_name', 'like', "%{$search}%");
                   });
             });
+    
+            // Debug search query
+            Log::info('Search query SQL:', ['sql' => $query->toSql(), 'bindings' => $query->getBindings()]);
+        } else {
+            Log::info('No search term found in request');
         }
-        
+    
+        // Filter by client
+        if ($request->has('client_id') && $request->client_id != '') {
+            Log::info('Client filter detected:', ['client_id' => $request->client_id]);
+            $query->where('client_id', $request->client_id);
+        }
+    
         // Filter by status
         if ($request->has('status') && $request->status != '') {
+            Log::info('Status filter detected:', ['status' => $request->status]);
             $query->where('status', $request->status);
         }
-        
+    
         // Default ordering
         $query->orderBy('date_issued', 'desc');
-        
+    
+        // Debug final query before pagination
+        Log::info('Final query SQL:', ['sql' => $query->toSql(), 'bindings' => $query->getBindings()]);
+    
         $invoices = $query->paginate(10);
-        
+        Log::info('Invoices count:', ['count' => $invoices->count(), 'total' => $invoices->total()]);
+    
         if ($request->ajax()) {
+            Log::info('Returning AJAX response');
             return view('invoices.table', compact('invoices'))->render();
         }
-        
+    
         $clients = Client::all();
-        return view('invoices.index', compact('invoices', 'clients'));
+        
+        $bankAccounts = BankAccount::all();
+        $companyAddresses = CompanyAddress::all();
+        Log::info('Returning full page view');
+        return view('invoices.index', compact('invoices', 'clients','bankAccounts','companyAddresses'));
     }
+    
     public function create(Request $request)
     {
         $invoiceId = $request->input('id');
+        
+        // Get the invoice record (optional: with client and address)
+        $invoice = Invoice::with(['client.address'])->find($invoiceId);
     
-        // Get the invoice record including its related client (optional)
-        $invoice = Invoice::with('client')->find($invoiceId);
+        // Get the latest receipt for the given invoice ID
+        $receipt = Receipt::with(['receiptItems', 'client.address', 'receiptMedia'])
+            ->where('invoice_id', $invoiceId)
+            ->latest('created_at') // get the latest receipt by creation date
+            ->first(); // get the latest (or null if none exists)
+    
+        // Log the latest receipt to see what's being retrieved
+        Log::info($receipt);
     
         // Get all clients (for the dropdown)
         $clients = Client::all();
     
+        // Get all bank accounts
+        $bankAccounts = BankAccount::all();
+        $companyAddresses = CompanyAddress::all();
         // Pass the data to the view
-        return view('invoices.creation', compact('clients', 'invoice', 'invoiceId'));
+        return view('invoices.creation', compact('clients', 'invoice', 'invoiceId', 'receipt', 'bankAccounts','companyAddresses'));
     }
-    
-    
-    
     /**
      * Store a newly created invoice in storage.
      *
@@ -87,6 +145,7 @@ class InvoicesController extends Controller
             'client_id' => 'required|exists:client,id',
             'status' => 'required|in:Done,Offset,Revised,Billed,Cancelled',
             'expenses' => 'nullable|numeric|min:0',
+            'gross_month' => 'required|in:January,February,March,April,May,June,July,August,September,October,November,December',
         ]);
         
         if ($validator->fails()) {
@@ -99,6 +158,7 @@ class InvoicesController extends Controller
         $invoice->client_id = $request->client_id;
         $invoice->status = $request->status;
         $invoice->expenses = $request->expenses ?? 0;
+        $invoice->gross_month = $request->gross_month;
         $invoice->user_id = Auth::id();
         $invoice->save();
         
@@ -270,280 +330,455 @@ class InvoicesController extends Controller
         return view('invoices.invoices-table-body', compact('invoices'))->render();
     }
     public function storeReceipt(Request $request)
-    {
-        // Validate the request data
-        Log::info('File upload check', [
-            'hasFile' => $request->hasFile('receipt_media'),
-            'allFiles' => $request->allFiles(),
-            'fileCount' => $request->file('receipt_media') ? count($request->file('receipt_media')) : 0
-        ]);
-        try {
-            // Define custom validation messages
-            $customMessages = [
-                'client_id.required' => 'The client ID is required.',
-                'client_id.exists' => 'The selected client does not exist.',
-                'invoice_id.required' => 'The invoice ID is required.',
-                'date_issued.required' => 'The date issued is required.',
-                'date_issued.date' => 'The date issued must be a valid date.',
-                'currency.required' => 'The currency is required.',
-                'currency.max' => 'The currency must be at most 10 characters.',
-                'grand_total.required' => 'The grand total is required.',
-                'grand_total.numeric' => 'The grand total must be a valid number.',
-                'grand_total.min' => 'The grand total must be at least 0.',
-                'descriptions.required' => 'The descriptions are required.',
-                'descriptions.array' => 'The descriptions must be an array.',
-                'descriptions.*.required' => 'Each description is required.',
-                'descriptions.*.string' => 'Each description must be a string.',
-                'item_currencies.required' => 'The item currencies are required.',
-                'item_currencies.*.required' => 'Each item currency is required.',
-                'item_currencies.*.string' => 'Each item currency must be a string.',
-                'unit_prices.required' => 'The unit prices are required.',
-                'unit_prices.*.required' => 'Each unit price is required.',
-                'unit_prices.*.numeric' => 'Each unit price must be a number.',
-                'units.required' => 'The units are required.',
-                'units.*.required' => 'Each unit is required.',
-                'units.*.numeric' => 'Each unit must be a number.',
-                'rates.required' => 'The rates are required.',
-                'rates.*.required' => 'Each rate is required.',
-                'rates.*.numeric' => 'Each rate must be a number.',
-                'receipt_media.*' => 'Image is too large', // 2MB max
-            ];
-        
-            // Validate the request data - removed 'unique' constraint from invoice_id
-            $validated = $request->validate([
-                'client_id' => 'required|exists:client,id',
-                'invoice_id' => 'required|string|max:255',
-                'date_issued' => 'required|date',
-                'trip_reference' => 'nullable|string|max:255',
-                'operator' => 'nullable|string|max:255',
-                'aircraft_type' => 'nullable|string|max:255',
-                'aircraft_registry' => 'nullable|string|max:255',
-                'remarks' => 'nullable|string',
-                'payment_terms' => 'nullable|string',
-                'currency' => 'required|string|max:10',
-                'grand_total' => 'required|numeric|min:0',
-                'descriptions' => 'required|array',
-                'descriptions.*' => 'required|string',
-                'item_currencies' => 'required|array',
-                'item_currencies.*' => 'required|string|max:10',
-                'unit_prices' => 'required|array',
-                'unit_prices.*' => 'required|numeric|min:0',
-                'units' => 'required|array',
-                'units.*' => 'required|numeric|min:0',
-                'rates' => 'required|array',
-                'rates.*' => 'required|numeric|min:0',
-                'receipt_media.*' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048', // 2MB max
-            ], $customMessages);
-        
-        } catch (ValidationException $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validation failed',
-                'errors' => $e->errors(), // Return detailed field errors
-            ], 422);
-        }
-        
-        // Start a database transaction
-        DB::beginTransaction();
+{
+    // Validate the request data
+    Log::info('File upload check', [
+        'hasFile' => $request->hasFile('receipt_media'),
+        'allFiles' => $request->allFiles(),
+        'fileCount' => $request->file('receipt_media') ? count($request->file('receipt_media')) : 0
+    ]);
+    try {
+        // Define custom validation messages
+        $customMessages = [
+            'client_id.required' => 'The client ID is required.',
+            'client_id.exists' => 'The selected client does not exist.',
+            'invoice_id.required' => 'The invoice ID is required.',
+            'date_issued.required' => 'The date issued is required.',
+            'date_issued.date' => 'The date issued must be a valid date.',
+            'currency.required' => 'The currency is required.',
+            'currency.max' => 'The currency must be at most 10 characters.',
+            'grand_total.required' => 'The grand total is required.',
+            'grand_total.numeric' => 'The grand total must be a valid number.',
+            'grand_total.min' => 'The grand total must be at least 0.',
+            'descriptions.required' => 'The descriptions are required.',
+            'descriptions.array' => 'The descriptions must be an array.',
+            'descriptions.*.required' => 'Each description is required.',
+            'descriptions.*.string' => 'Each description must be a string.',
+            'item_currencies.required' => 'The item currencies are required.',
+            'item_currencies.*.required' => 'Each item currency is required.',
+            'item_currencies.*.string' => 'Each item currency must be a string.',
+            'unit_prices.required' => 'The unit prices are required.',
+            'unit_prices.*.required' => 'Each unit price is required.',
+            'unit_prices.*.numeric' => 'Each unit price must be a number.',
+            'units.required' => 'The units are required.',
+            'units.*.required' => 'Each unit is required.',
+            'units.*.numeric' => 'Each unit must be a number.',
+            'rates.required' => 'The rates are required.',
+            'rates.*.required' => 'Each rate is required.',
+            'rates.*.numeric' => 'Each rate must be a number.',
+            'receipt_media.*' => 'Image is too large', // 2MB max
+        ];
     
-        try {
-            Log::info('Transaction started for receipt creation/update');
-            
-            // Check if receipt with this invoice_id already exists
-            $receipt = Receipt::where('invoice_id', $request->invoice_id)->first();
-            $isUpdate = false;
-            
-            if ($receipt) {
-                // Receipt exists - update it
-                $isUpdate = true;
-                Log::info('Updating existing receipt', ['receipt_id' => $receipt->id]);
-                
-                // Update receipt details
-                $receipt->client_id = $request->client_id;
-                $receipt->trip_reference = $request->trip_reference;
-                $receipt->operator = $request->operator;
-                $receipt->aircraft_type = $request->aircraft_type;
-                $receipt->aircraft_registry = $request->aircraft_registry;
-                $receipt->remarks = $request->remarks;
-                $receipt->payment_terms = $request->payment_terms;
-                $receipt->currency = $request->currency;
-                $receipt->grand_total = $request->grand_total;
-                $receipt->save();
-                
-                // Delete existing receipt items to replace with new ones
-                ReceiptItem::where('receipt_id', $receipt->id)->delete();
-                Log::info('Deleted existing receipt items');
-            } else {
-                // Create new receipt
-                $receipt = new Receipt();
-                $receipt->invoice_id = $request->invoice_id;
-                $receipt->client_id = $request->client_id;
-                $receipt->trip_reference = $request->trip_reference;
-                $receipt->operator = $request->operator;
-                $receipt->aircraft_type = $request->aircraft_type;
-                $receipt->aircraft_registry = $request->aircraft_registry;
-                $receipt->remarks = $request->remarks;
-                $receipt->payment_terms = $request->payment_terms;
-                $receipt->currency = $request->currency;
-                $receipt->grand_total = $request->grand_total;
-                $receipt->save();
-                Log::info('New receipt saved', ['receipt_id' => $receipt->id]);
-            }
-        
-            // Save receipt items (same for both new and update)
-            for ($i = 0; $i < count($request->descriptions); $i++) {
-                $item = new ReceiptItem();
-                $item->receipt_id = $receipt->id;
-                $item->description = $request->descriptions[$i];
-                $item->currency = $request->item_currencies[$i];
-                $item->unit_price = $request->unit_prices[$i];
-                $item->quantity = $request->units[$i];
-                $item->rate = $request->rates[$i];
-                $item->save();
-                Log::info('Saved receipt item', ['index' => $i, 'description' => $item->description]);
-            }
-            
-            // Handle receipt media files
-            if ($request->hasFile('receipt_media')) {
-                if ($isUpdate) {
-                    // Just soft delete the records, don't remove the files
-                    $oldMedia = ReceiptMedia::where('receipt_id', $receipt->id)->get();
-                    foreach ($oldMedia as $media) {
-                        $media->delete(); // Soft delete
-                    }
-                    Log::info('Soft deleted old receipt media');
-                }
-            
-                // Process new media files
-                foreach ($request->file('receipt_media') as $file) {
-                    $filename = time() . '_' . $file->getClientOriginalName();
-                    $path = $file->storeAs('receipt_media', $filename, 'public');
-            
-                    $media = new ReceiptMedia();
-                    $media->receipt_media = $path;
-                    $media->receipt_id = $receipt->id;
-                    $media->save();
-            
-                    Log::info('Saved receipt media', ['filename' => $filename, 'path' => $path]);
-                }
-            }
-            
-        
-            // Update the invoice table
-            $invoice = Invoice::find($request->invoice_id);
-            if ($invoice) {
-                $grandTotal = $request->grand_total;
-                $expenses = $invoice->expenses ?? 0;
-                $revenue = $grandTotal - $expenses;
-            
-                $invoice->amount = $grandTotal;
-                $invoice->revenue = $revenue;
-                $invoice->currency = $request->currency;
-                $invoice->save();
-            
-                Log::info('Invoice updated via Eloquent', [
-                    'invoice_id' => $invoice->id,
-                    'amount' => $grandTotal,
-                    'expenses' => $expenses,
-                    'revenue' => $revenue,
-                ]);
-            } else {
-                Log::warning('Invoice not found via Eloquent', ['invoice_id' => $request->invoice_id]);
-            }
-        
-            DB::commit();
-            $actionMsg = $isUpdate ? 'updated' : 'created';
-            Log::info("Transaction committed successfully - receipt {$actionMsg}");
-        
-            return response()->json([
-                'success' => true,
-                'message' => "Receipt {$actionMsg} successfully",
-                'receipt_id' => $receipt->id,
-                'updated' => $isUpdate
-            ]);
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error('Transaction failed', ['error' => $e->getMessage()]);
-        
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to process receipt',
-                'error' => $e->getMessage()
-            ], 500);
-        }
+        // Validate the request data - removed 'unique' constraint from invoice_id
+        $validated = $request->validate([
+            'client_id' => 'required|exists:client,id',
+            'invoice_id' => 'required|string|max:255',
+            'date_issued' => 'required|date',
+            'trip_reference' => 'nullable|string|max:255',
+            'operator' => 'nullable|string|max:255',
+            'aircraft_type' => 'nullable|string|max:255',
+            'aircraft_registry' => 'nullable|string|max:255',
+            'remarks' => 'nullable|string',
+            'payment_terms' => 'nullable|string',
+            'currency' => 'required|string|max:10',
+            'grand_total' => 'required|numeric|min:0',
+            'descriptions' => 'required|array',
+            'descriptions.*' => 'required|string',
+            'item_currencies' => 'required|array',
+            'item_currencies.*' => 'required|string|max:10',
+            'unit_prices' => 'required|array',
+            'unit_prices.*' => 'required|numeric|min:0',
+            'units' => 'required|array',
+            'units.*' => 'required|numeric|min:0',
+            'rates' => 'required|array',
+            'rates.*' => 'required|numeric|min:0',
+            'receipt_media.*' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048', // 2MB max
+            'media_descriptions' => 'nullable|array',
+            'media_descriptions.*' => 'nullable|string|max:255',
+            'existing_media' => 'nullable|array',
+            'existing_media.*' => 'nullable|integer|exists:receipt_media,id',
+            'existing_media_desc' => 'nullable|array',
+            'existing_media_desc.*' => 'nullable|string|max:255',
+            'bank_account_id' => 'required|exists:bank_accounts,id',
+            'company_address_id' => 'required|exists:company_addresses,id'
+        ], $customMessages);
+    
+    } catch (ValidationException $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Validation failed',
+            'errors' => $e->errors(), // Return detailed field errors
+        ], 422);
     }
+    
+    // Start a database transaction
+    DB::beginTransaction();
+
+    try {
+        Log::info('Transaction started for receipt creation/update');
+        if ($request->invoice_id) {
+            // Find all receipt IDs associated with this invoice
+            $receiptIds = Receipt::where('invoice_id', $request->invoice_id)->pluck('id');
+            
+            // Mark all items for these receipts as inactive
+            if (count($receiptIds) > 0) {
+                ReceiptItem::whereIn('receipt_id', $receiptIds)
+                    ->update(['active_flag' => false]);
+                
+                Log::info('Marked previous receipt items as inactive', ['invoice_id' => $request->invoice_id]);
+            }
+        }
+        // Get currency converter service
+        $currencyService = app(CurrencyConversionService::class);
+        
+        // Convert grand total to USD for expense tracking
+        $currency = $request->currency;
+        $grandTotal = $request->grand_total;
+        
+        // Always create new receipt
+            // Get the bank account from the request
+        $bankAccount = DB::table('bank_accounts')->where('id', $request->bank_account_id)->first();
+
+        if (!$bankAccount) {
+            throw new \Exception("Invalid bank account ID: {$request->bank_account_id}");
+        }
+
+        // Create new receipt
+        $receipt = new Receipt();
+        $receipt->invoice_id = $request->invoice_id;
+        $receipt->client_id = $request->client_id;
+        $receipt->trip_reference = $request->trip_reference;
+        $receipt->operator = $request->operator;
+        $receipt->aircraft_type = $request->aircraft_type;
+        $receipt->aircraft_registry = $request->aircraft_registry;
+        $receipt->remarks = $request->remarks;
+        $receipt->payment_terms = $request->payment_terms;
+        $receipt->currency = $currency;
+        $receipt->grand_total = $grandTotal;
+        $receipt->bank_account_id = $bankAccount->id;  // Assign the bank account ID here
+        $receipt->save();
+
+
+        Log::info('Created new receipt', ['receipt_id' => $receipt->id]);
+        
+        // Calculate the total USD equivalent for expense tracking
+        $totalUsdEquivalent = 0;
+        
+        // Convert grand total to USD
+        $grandTotalConversionResult = $currencyService->convert($grandTotal, $currency, 'USD');
+        $totalUsdEquivalent = $grandTotalConversionResult['converted_amount'];
+        
+        // Store the currency conversion record
+        $receipt->currencyConversions()->create([
+            'from_currency' => $currency,
+            'original_amount' => $grandTotal,
+            'to_currency' => 'USD',
+            'converted_amount' => $totalUsdEquivalent,
+            'exchange_rate' => $grandTotalConversionResult['exchange_rate'],
+            'converted_at' => now(),
+        ]);
+        
+        Log::info('Currency conversion for grand total', [
+            'from_currency' => $currency,
+            'amount' => $grandTotal,
+            'usd_equivalent' => $totalUsdEquivalent,
+            'exchange_rate' => $grandTotalConversionResult['exchange_rate'],
+        ]);
+    
+        // Save receipt items
+        for ($i = 0; $i < count($request->descriptions); $i++) {
+            $itemCurrency = $request->item_currencies[$i];
+            $unitPrice = $request->unit_prices[$i];
+            $quantity = $request->units[$i];
+            $rate = $request->rates[$i];
+            
+            $item = new ReceiptItem();
+            $item->receipt_id = $receipt->id;
+            $item->description = $request->descriptions[$i];
+            $item->currency = $itemCurrency;
+            $item->unit_price = $unitPrice;
+            $item->quantity = $quantity;
+            $item->rate = $rate;
+            $item->active_flag = true;  // Set new items as active
+            
+            $item->save();
+            
+            Log::info('Saved receipt item', [
+                'index' => $i, 
+                'description' => $item->description,
+                'price' => $unitPrice,
+                'currency' => $itemCurrency
+            ]);
+        }
+        
+        // Handle receipt media files
+        if ($request->has('existing_media') && is_array($request->existing_media)) {
+            foreach ($request->existing_media as $mediaId) {
+                // Find the media record
+                $existingMedia = ReceiptMedia::find($mediaId);
+                
+                if ($existingMedia && $request->has('existing_media_desc') && 
+                    isset($request->existing_media_desc[$mediaId])) {
+                    
+                    // Update the description
+                    $existingMedia->description = $request->existing_media_desc[$mediaId];
+                    $existingMedia->save();
+                    
+                    Log::info('Updated existing media description', [
+                        'media_id' => $mediaId,
+                        'description' => $request->existing_media_desc[$mediaId]
+                    ]);
+                }
+            }
+        }
+        
+        // Handle new receipt media files
+        if ($request->hasFile('receipt_media')) {
+            // Process new media files
+            foreach ($request->file('receipt_media') as $index => $file) {
+                $filename = time() . '_' . $file->getClientOriginalName();
+                $path = $file->storeAs('receipt_media', $filename, 'public');
+                
+                $media = new ReceiptMedia();
+                $media->receipt_media = $path;
+                $media->receipt_id = $receipt->id;
+                
+                // Handle descriptions for new media
+                if ($request->has('media_descriptions') && isset($request->media_descriptions[$index])) {
+                    $media->description = $request->media_descriptions[$index];
+                    Log::info('Media description saved for new upload', [
+                        'index' => $index,
+                        'description' => $request->media_descriptions[$index]
+                    ]);
+                }
+                
+                $media->save();
+                
+                Log::info('Saved new receipt media', [
+                    'filename' => $filename, 
+                    'path' => $path,
+                    'has_description' => isset($media->description)
+                ]);
+            }
+        }
+        
+       // Update the invoice table
+       $invoice = Invoice::find($request->invoice_id);
+
+       if ($invoice) {
+        $invoice->client_id = $receipt->client_id; // <-- this is what you add
+        $invoice->company_address_id = $request->company_address_id;
+           // Set default to grandTotal (assumed to be in USD unless converted)
+           $grandTotalInUsd = $grandTotal;
+           $invoice->special_mention = $request->input('special_mention');
+           // Convert grandTotal to USD if needed
+           if ($currency !== 'USD') {
+               $conversionResult = $currencyService->convert(
+                   $grandTotal,
+                   $currency,
+                   'USD'
+               );
+       
+               // Check if conversion is valid
+               if (isset($conversionResult['converted_amount']) && is_numeric($conversionResult['converted_amount'])) {
+                   $grandTotalInUsd = $conversionResult['converted_amount'];
+       
+                   // Optional sanity check: Log extreme cases
+                   if ($grandTotalInUsd > 10000 || $grandTotalInUsd < 0) {
+                       Log::warning('Suspicious conversion value', [
+                           'original_amount' => $grandTotal,
+                           'from_currency' => $currency,
+                           'converted_usd' => $grandTotalInUsd,
+                       ]);
+                   }
+               } else {
+                   Log::error('Currency conversion failed', [
+                       'invoice_id' => $invoice->id,
+                       'amount' => $grandTotal,
+                       'from_currency' => $currency,
+                   ]);
+                   return response()->json(['error' => 'Currency conversion failed'], 500);
+               }
+           }
+       
+           // Calculate revenue: converted total - expenses (both in USD now)
+           $revenue = $grandTotalInUsd - $invoice->expenses;
+       
+           // Save updated values to the invoice
+           $invoice->amount = $grandTotal;       // original value in original currency
+           $invoice->currency = $currency;       // original currency
+           $invoice->revenue = $revenue;         // USD
+           $invoice->save();
+       
+           
+           // Log the update
+           Log::info('Invoice updated', [
+               'invoice_id' => $invoice->id,
+               'original_amount' => $grandTotal,
+               'currency' => $currency,
+               'converted_to_usd' => $grandTotalInUsd,
+               'expenses_usd' => $invoice->expenses,
+               'revenue_usd' => $revenue,
+           ]);
+       }
+       
+        DB::commit();
+        Log::info("Transaction committed successfully - receipt created with currency conversion");
+        
+        return response()->json([
+            'success' => true,
+            'message' => "Receipt created successfully",
+            'receipt_id' => $receipt->id,
+            'original_amount' => $grandTotal,
+            'currency' => $currency,
+            'usd_equivalent' => $totalUsdEquivalent,
+            'exchange_rate' => $grandTotalConversionResult['exchange_rate']
+        ]);
+        
+    } catch (\Exception $e) {
+        DB::rollBack();
+        Log::error('Transaction failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+    
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to process receipt',
+            'error' => $e->getMessage()
+        ], 500);
+    }
+}
     public function generatePDF($receiptId)
     {
         // Retrieve the receipt along with its related items, client, and receipt media
-        $receipt = Receipt::with(['receiptItems', 'client', 'receiptMedia'])->find($receiptId);
-    
+        $receipt = Receipt::with([
+            'receiptItems', 
+            'client', 
+            'receiptMedia', 
+            'bankAccount',
+                'invoice.client.address'
+        ])->find($receiptId);
+        
+        
         if (!$receipt) {
             return abort(404, 'Receipt not found');
         }
-    
-        $fileName = 'invoice_' . $receiptId . '.pdf';
+        
+        // Safe to log now
+        if ($receipt->bankAccount) {
+            Log::info('Bank account info:', $receipt->bankAccount->toArray());
+        } else {
+            Log::info('No bank account info found for this receipt.');
+        }
+        
+        
+        
+
+        // Generate a unique filename for each PDF
+        $timestamp = now()->format('Ymd_His');
+        $fileName = "invoice_{$receiptId}_{$timestamp}.pdf";
         $relativePath = 'receipts/' . $fileName;
         $fullStoragePath = storage_path('app/public/' . $relativePath);
-    
-        // Generate the PDF using the receipt data
+
+        // Generate the PDF
         $pdf = app('dompdf.wrapper')->loadView('pdf.invoice', ['receipt' => $receipt]);
-    
-        // Always overwrite the PDF file in storage
+
+        // Save the PDF file
         Storage::disk('public')->put($relativePath, $pdf->output());
-    
-        // Update or create the file record in the database
-        ReceiptFile::updateOrCreate(
-            ['receipt_id' => $receipt->id],
-            ['file_path' => 'storage/' . $relativePath]
-        );
-    
-        Log::info("PDF (re)generated and saved for receipt ID: $receiptId");
-    
+
+        // Always create a new record in the ReceiptFile table
+        ReceiptFile::create([
+            'receipt_id' => $receipt->id,
+            'file_path' => 'storage/' . $relativePath,
+        ]);
+
+        Log::info("PDF generated and new record saved for receipt ID: $receiptId, file: $fileName");
+
         return response()->download($fullStoragePath);
     }
 
 
-   public function getPdf($invoiceId)
-{
-    // Fetch the receipt using invoice_id
-    $receipt = Receipt::with(['receiptItems', 'client', 'receiptMedia'])
-                      ->where('invoice_id', $invoiceId)
-                      ->first();
+    public function getPdf($invoiceId)
+    {
+        // Log the invoice_id we're searching for
+        Log::info("Attempting to get receipts for invoice_id: {$invoiceId}");
 
-    if (!$receipt) {
-        return response()->view('errors.404', [], 404);
+        // Step 1: Get all receipts for the given invoice_id
+        $receipts = Receipt::with(['receiptItems', 'client', 'receiptMedia'])
+                        ->where('invoice_id', $invoiceId)
+                        ->orderByDesc('created_at') // Order by the creation date to get the most recent one
+                        ->get();
+
+        if ($receipts->isEmpty()) {
+            Log::info("No receipts found for invoice_id: {$invoiceId}");
+            return view('pdf.invoicepdfview', [
+                'pdfPath' => null,
+                'fileName' => null,
+                'noData' => true,
+            ]);
+        }
+
+        // Get all receipt IDs associated with this invoice
+        $receiptIds = $receipts->pluck('id');  // Get an array of all receipt_ids for this invoice_id
+        Log::info("Found receipts for invoice_id: {$invoiceId}, receipt_ids: " . implode(', ', $receiptIds->toArray()));
+
+        // Step 2: Get all files associated with these receipts
+        $receiptFiles = ReceiptFile::whereIn('receipt_id', $receiptIds)
+                                ->orderByDesc('created_at') // Ensure ordering by created_at descending
+                                ->get();
+
+        Log::info("Found " . $receiptFiles->count() . " files for receipt_ids: " . implode(', ', $receiptIds->toArray()));
+
+        // Check if there are multiple files and log them
+        Log::info("All files for receipt_ids: " . implode(', ', $receiptIds->toArray()) . ": " . $receiptFiles->pluck('file_path')->implode(', '));
+
+        // If no files are found, log and return empty response
+        if ($receiptFiles->isEmpty()) {
+            Log::info("No files found for receipt_ids: " . implode(', ', $receiptIds->toArray()));
+            return view('pdf.invoicepdfview', [
+                'pdfPath' => null,
+                'fileName' => null,
+                'noData' => true,
+            ]);
+        }
+
+        // For simplicity, we'll use the most recent file found
+        $latestFile = $receiptFiles->first(); // This will now be the most recent one
+        Log::info("Found latest file for receipt_id: {$latestFile->receipt_id}, file: {$latestFile->file_path}");
+
+        // Check if the file exists in storage
+        if (!Storage::disk('public')->exists(str_replace('storage/', '', $latestFile->file_path))) {
+            // If the file doesn't exist, we can regenerate it
+            $timestamp = now()->format('Ymd_His');
+            $fileName = "invoice_{$invoiceId}_{$timestamp}.pdf"; // Use invoiceId in the file name
+            $relativePath = 'receipts/' . $fileName;
+            $publicUrl = asset('storage/' . $relativePath);
+
+            // Generate the PDF
+            $pdf = app('dompdf.wrapper')->loadView('pdf.invoice', ['receipt' => $receipts->first()]);
+            Storage::disk('public')->put($relativePath, $pdf->output());
+
+            // Save a new entry
+            ReceiptFile::create([
+                'receipt_id' => $receipts->first()->id, // Use the first receipt's id for association
+                'file_path' => 'storage/' . $relativePath,
+            ]);
+
+            Log::info("Generated new PDF for invoice ID: {$invoiceId}");
+        } else {
+            // Use the latest existing file
+            $fileName = basename($latestFile->file_path);
+            $publicUrl = asset($latestFile->file_path);
+
+            Log::info("Using existing latest PDF for invoice ID: {$invoiceId}, file: {$fileName}");
+        }
+
+        // Return the view with the generated or existing PDF details
+        return view('pdf.invoicepdfview', [
+            'pdfPath' => $publicUrl,
+            'fileName' => $fileName,
+            'noData' => false,
+            'allPdfs' => $receiptFiles // Send all files associated with the receipt
+        ]);
     }
-
-    $fileName = 'invoice_' . $invoiceId . '.pdf';
-    $relativePath = 'receipts/' . $fileName;
-    $fullStoragePath = storage_path('app/public/' . $relativePath);
-    $publicUrl = asset('storage/' . $relativePath);
-
-    // Generate the PDF only if it doesn't exist
-    if (!Storage::disk('public')->exists($relativePath)) {
-        $pdf = app('dompdf.wrapper')->loadView('pdf.invoice', ['receipt' => $receipt]);
-
-        // Save the PDF
-        Storage::disk('public')->put($relativePath, $pdf->output());
-
-        Log::info("PDF generated and saved for invoice ID: $invoiceId");
-    } else {
-        Log::info("PDF already exists for invoice ID: $invoiceId");
-    }
-
-    // Update or create the record in receipt_files table
-    ReceiptFile::updateOrCreate(
-        ['receipt_id' => $receipt->id],
-        ['file_path' => 'storage/' . $relativePath]
-    );
-
-    // Return a Blade view to display the PDF in an iframe
-    return view('pdf.invoicepdfview', [
-        'pdfPath' => $publicUrl,
-        'fileName' => $fileName,
-    ]);
-}
 
     
-
 }

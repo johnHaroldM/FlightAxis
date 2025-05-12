@@ -49,4 +49,19 @@ class User extends Authenticatable
     {
         return $this->hasMany(Invoice::class, 'user_id');
     }
+    public function role()
+    {
+        return $this->belongsTo(Role::class);
+    }
+
+    public function permissions()
+    {
+        return $this->role ? $this->role->permissions() : collect();
+    }public function hasPermission($perm)
+    {
+        return $this->role && $this->role->permissions->contains('name', $perm);
+    }
+// In your User model (or whatever model you're calling it on)
+
+    
 }

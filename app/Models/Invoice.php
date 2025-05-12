@@ -16,7 +16,7 @@ class Invoice extends Model
     // The attributes that are mass assignable
     protected $fillable = [
         'invoice_no', 'date_issued', 'currency', 'amount', 'status',
-        'client_id', 'description', 'expenses', 'revenue', 'user_id'
+        'client_id', 'description', 'expenses', 'revenue', 'user_id','gross_month','special_mention','company_address_id'
     ];
 
     // Define the relationship with Client
@@ -31,8 +31,27 @@ class Invoice extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
-    public function receipt()
+    // In Invoice model
+    public function receipts()  // Change to plural if one invoice can have many receipts
     {
-        return $this->hasOne(Receipt::class);
+        return $this->hasMany(Receipt::class);
     }
+    public function currencyConversions()
+    {
+        return $this->morphMany(CurrencyConversion::class, 'convertible');
+    }
+    public function tasks()
+    {
+        return $this->belongsToMany(Task::class, 'task_invoice', 'invoice_id', 'task_id')
+                    ->withTimestamps();
+    }
+    public function bankAccount()
+    {
+        return $this->belongsTo(BankAccount::class);
+    }
+    public function companyAddress()
+{
+    return $this->belongsTo(CompanyAddress::class, 'company_address_id');
+}
+
 }

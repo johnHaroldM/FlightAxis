@@ -17,7 +17,8 @@ class ReceiptItem extends Model
         'currency',
         'unit_price',
         'quantity',
-        'rate'
+        'rate',
+        'active_flag'
     ];
     
     public function receipt()

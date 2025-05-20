@@ -58,61 +58,102 @@ export default function InvoiceDashboard() {
     setIsLoading(true);
     try {
       // Using your provided route with query parameters for filtering
-      const response = await fetch(`/dashboard/all?timeframe=${timeframeFilter}&year=${selectedYear}`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch dashboard data');
-      }
+    const response = await fetch(`/dashboard/all?timeframe=${timeframeFilter}&year=${selectedYear}`);
+    if (!response.ok) {
+      throw new Error('Failed to fetch dashboard data');
+    }
+    
+    const data = await response.json();
+    if (data.revenueData && data.revenueData.monthly_data) {
+      setRevenueData(data.revenueData.monthly_data);
       
-      const data = await response.json();
+      // We can also use the totals from the backend for dashboard metrics
+      const totals = data.revenueData.totals || {};
       
+      // Update metrics using backend totals if available
+      setDashboardMetrics(prevMetrics => ({
+        ...prevMetrics,
+        totalRevenue: totals.revenue || 0,
+        // Use other totals as needed
+        lastUpdated: new Date()
+      }));
+    } else {
+      // Fallback to the old structure if necessary
+      setRevenueData(data.revenueData || []);
+    }
       // Update all state with fetched data
       setRevenueData(data.revenueData || []);
       setOverdueInvoices(data.overdueInvoices || []);
       setCategoryData(data.categoryData || []);
       setTopClients(data.topClients || []);
       setRecentInvoices(data.recentInvoices || []);
-      
-      // Calculate totals directly from the raw data
-      const calculateSum = arr => arr.reduce((acc, val) => acc + val, 0);
-      
-      // Calculate total revenue from revenue data
-      const totalRevenue = calculateSum(data.revenueData?.map(item => item.revenue) || []);
-      
-      // Calculate total overdue from overdue invoices
-      const totalOverdue = calculateSum(data.overdueInvoices?.map(invoice => invoice.amount) || []);
-      
-      // Calculate average invoice value if recentInvoices exists and has items
-      const avgInvoiceValue = data.recentInvoices && data.recentInvoices.length > 0 
-        ? calculateSum(data.recentInvoices.map(invoice => invoice.amount)) / data.recentInvoices.length
-        : 0;
-      
-      // Set dashboard metrics with calculated values
-      setDashboardMetrics({
-        totalRevenue,
-        totalOverdue,
-        avgInvoiceValue,
-        activeClients: data.topClients?.length || 0,
-        yearOnYearGrowth: data.metrics?.yearOnYearGrowth || 0, // Keep from API if calculation is complex
-        monthOnMonthGrowth: data.metrics?.monthOnMonthGrowth || 0, // Keep from API if calculation is complex
-        newClientsThisMonth: data.metrics?.newClientsThisMonth || 0, // Keep from API if calculation is complex
-        lastUpdated: new Date()
-      });
+      if (!data.revenueData?.totals) {
+        const calculateSum = arr => arr.reduce((acc, val) => acc + val, 0);
+        
+        // Calculate total revenue from revenue data
+        const totalRevenue = calculateSum(data.revenueData?.map(item => item.revenue) || []);
+        
+        // Calculate total overdue from overdue invoices
+        const totalOverdue = calculateSum(data.overdueInvoices?.map(invoice => invoice.amount) || []);
+        
+        // Calculate average invoice value if recentInvoices exists and has items
+        const avgInvoiceValue = data.recentInvoices && data.recentInvoices.length > 0 
+          ? calculateSum(data.recentInvoices.map(invoice => invoice.amount)) / data.recentInvoices.length
+          : 0;
+        
+        // Set dashboard metrics with calculated values
+        setDashboardMetrics({
+          totalRevenue,
+          totalOverdue,
+          avgInvoiceValue,
+          activeClients: data.topClients?.length || 0,
+          yearOnYearGrowth: data.metrics?.yearOnYearGrowth || 0,
+          monthOnMonthGrowth: data.metrics?.monthOnMonthGrowth || 0,
+          newClientsThisMonth: data.metrics?.newClientsThisMonth || 0,
+          lastUpdated: new Date()
+        });
+      }
       
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
+      showToast(`Error loading dashboard data: ${error.message}`);
     } finally {
       setIsLoading(false);
     }
-  }
+  };
+  
 
   const refreshData = () => {
     fetchDashboardData();
   };
-
   const handleTimeframeChange = (timeframe) => {
-    setTimeframeFilter(timeframe);
+    // Map frontend friendly names to backend expected values
+    const timeframeMapping = {
+      'yearly': 'year',
+      'quarterly': 'quarter',
+      'monthly': 'month'
+    };
+    
+    // Use the mapped value or the original if not found
+    const backendTimeframe = timeframeMapping[timeframe] || timeframe;
+    setTimeframeFilter(backendTimeframe);
   };
-
+  const handleApiError = (error, operation) => {
+    console.error(`Error during ${operation}:`, error);
+    
+    // Show a more user-friendly error message
+    let errorMessage = `Failed to ${operation}.`;
+    
+    if (error.message) {
+      errorMessage += ` ${error.message}`;
+    }
+    
+    if (error.response && error.response.status) {
+      errorMessage += ` (Status: ${error.response.status})`;
+    }
+    
+    showToast(errorMessage);
+  };
   const handleYearChange = (year) => {
     setSelectedYear(year);
   };
@@ -450,10 +491,17 @@ export default function InvoiceDashboard() {
                       <YAxis 
                         tickFormatter={(value) => `$${value/1000}k`}
                       />
-                      <Tooltip 
-                        formatter={(value) => [`$${value.toLocaleString()}`, 'Revenue']}
-                        labelFormatter={(label) => `Month: ${label}`}
-                      />
+                     <Tooltip 
+      formatter={(value, name) => {
+        const formatters = {
+          'revenue': [`$${value.toLocaleString()}`, 'Revenue'],
+          'net': [`$${value.toLocaleString()}`, 'Net Profit'],
+          'total_expenses': [`$${value.toLocaleString()}`, 'Total Expenses']
+        };
+        return formatters[name] || [`$${value.toLocaleString()}`, name];
+      }}
+      labelFormatter={(label) => `Month: ${label}`}
+    />
                       <Legend />
                       <Line 
                         type="monotone" 

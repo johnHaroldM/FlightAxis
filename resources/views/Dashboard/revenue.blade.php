@@ -157,55 +157,145 @@
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        fetchRevenueData();
-    });
+ document.addEventListener('DOMContentLoaded', function() {
+    fetchRevenueData();
+});
+function fetchRevenueData() {
+    const selectedYear = document.getElementById('yearFilter').value;
 
-    function fetchRevenueData() {
-        const selectedYear = document.getElementById('yearFilter').value;
-
-        document.getElementById('revenue-chart-container').innerHTML = `
-            <div class="d-flex justify-content-center align-items-center h-100">
-                <div class="spinner-border text-primary" role="status">
-                    <span class="visually-hidden">Loading...</span>
-                </div>
+    // Show loading indicators
+    document.getElementById('revenue-chart-container').innerHTML = `
+        <div class="d-flex justify-content-center align-items-center h-100">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
             </div>
-        `;
+        </div>
+    `;
+    
+    document.getElementById('monthly-summary').innerHTML = '<tr><td colspan="3" class="text-center text-muted">Loading summary...</td></tr>';
+    document.getElementById('monthly-breakdown').innerHTML = '<tr><td colspan="4" class="text-center text-muted">Loading breakdown...</td></tr>';
 
-        fetch(`/dashboard/revenue-data?year=${selectedYear}`)
-        .then(response => {
-            if (!response.ok) {
-                throw new Error(`HTTP error! Status: ${response.status}`);
+    fetch(`/dashboard/revenue-data?year=${selectedYear}`)
+    .then(response => {
+        if (!response.ok) {
+            throw new Error(`HTTP error! Status: ${response.status}`);
+        }
+        return response.json();
+    })
+    .then(data => {
+        console.log('Received data:', data); // Debug: Log the data structure
+
+        // Check if data is in the expected format
+        let monthlyData = [];
+        let totals = null;
+
+        try {
+            if (Array.isArray(data)) {
+                // Old format: data is just an array of monthly data
+                monthlyData = data;
+                console.log('Using old data format (array)');
+            } else if (data && data.monthly_data) {
+                // New format: structured with monthly_data and totals
+                monthlyData = data.monthly_data;
+                totals = data.totals;
+                console.log('Using new data format (object with monthly_data)');
+            } else {
+                console.error('Unexpected data format:', data);
+                throw new Error('Unexpected data format received');
             }
-            return response.json();
-        })
-        .then(data => {
-            renderRevenueChart(data);  
-            renderMonthlyBreakdown(data); 
-            renderMonthlySummary(data);
-        })
-        .catch(error => {
+
+            // Verify we have data to display
+            if (!monthlyData || monthlyData.length === 0) {
+                throw new Error('No monthly data available');
+            }
+
+            // Get the most recent months of data (up to 6)
+
+
+            // Render chart and tables
+            renderRevenueChart(monthlyData);
+            renderMonthlyBreakdown(monthlyData);
+            renderMonthlySummary(monthlyData);
+            
+            // If we have totals, use them; otherwise, calculate from monthly data
+            if (totals) {
+                renderTotals(totals);
+            } else {
+                calculateAndRenderTotals(monthlyData);
+            }
+        } catch (error) {
+            // Handle data processing errors
+            console.error("Error processing revenue data:", error);
             document.getElementById('revenue-chart-container').innerHTML = 
                 '<div class="d-flex justify-content-center align-items-center h-100">' +
-                '<p class="text-muted">Failed to load revenue data: ' + error.message + '</p>' +
+                '<p class="text-danger">Error processing data: ' + error.message + '</p>' +
                 '</div>';
-        });
+            
+            // Also update tables with error message
+            document.getElementById('monthly-summary').innerHTML = 
+                '<tr><td colspan="3" class="text-center text-danger">Error loading data</td></tr>';
+            document.getElementById('monthly-breakdown').innerHTML = 
+                '<tr><td colspan="4" class="text-center text-danger">Error loading data</td></tr>';
+        }
+    })
+    .catch(error => {
+        // Handle fetch errors
+        console.error("Error loading revenue data:", error);
+        document.getElementById('revenue-chart-container').innerHTML = 
+            '<div class="d-flex justify-content-center align-items-center h-100">' +
+            '<p class="text-danger">Failed to load revenue data: ' + error.message + '</p>' +
+            '</div>';
+        
+        // Also update tables with error message
+        document.getElementById('monthly-summary').innerHTML = 
+            '<tr><td colspan="3" class="text-center text-danger">Error loading data</td></tr>';
+        document.getElementById('monthly-breakdown').innerHTML = 
+            '<tr><td colspan="4" class="text-center text-danger">Error loading data</td></tr>';
+    });
+}
+
+const formatCurrency = value => '$' + (parseFloat(value) || 0).toLocaleString(undefined, { minimumFractionDigits: 2 });
+
+
+// Function to render the totals when provided directly from the backend
+function renderTotals(totals) {
+    document.getElementById('total-revenue').textContent = formatCurrency(totals.revenue);
+    document.getElementById('total-expenses').textContent = formatCurrency(totals.total_expenses);
+    document.getElementById('total-net').textContent = formatCurrency(totals.net);
+}
+
+
+// Function to calculate and render totals from monthly data (for backward compatibility)
+function calculateAndRenderTotals(data) {
+    const sum = arr => arr.reduce((acc, val) => acc + parseFloat(val || 0), 0);
+    
+    const revenue = data.map(item => item.revenue);
+    const expenses = data.map(item => item.total_expenses);
+    const net = data.map(item => item.net);
+    
+    document.getElementById('total-revenue').textContent = formatCurrency(sum(revenue));
+    document.getElementById('total-expenses').textContent = formatCurrency(sum(expenses));
+    document.getElementById('total-net').textContent = formatCurrency(sum(net));
+}
+function renderRevenueChart(data) {
+    // Make sure we have the container
+    const container = document.getElementById('revenue-chart-container');
+    if (!container) {
+        console.error("Chart container not found");
+        return;
     }
 
-    function renderRevenueChart(data) {
-        const months = data.map(item => item.month);
-        const revenue = data.map(item => item.revenue);
-        const expenses = data.map(item => item.expenses);
-        const net = data.map(item => item.net);
+    // Clear the container
+    container.innerHTML = '';
 
-        // Calculate totals
-        const sum = arr => arr.reduce((acc, val) => acc + val, 0);
-        document.getElementById('total-revenue').textContent = '$' + sum(revenue).toLocaleString();
-        document.getElementById('total-expenses').textContent = '$' + sum(expenses).toLocaleString();
-        document.getElementById('total-net').textContent = '$' + sum(net).toLocaleString();
+    try {
+        // Prepare data for the chart
+        const months = data.map(item => item.month || '');
+        const revenue = data.map(item => parseFloat(item.revenue) || 0);
+        const expenses = data.map(item => parseFloat(item.total_expenses) || 0);
+        const net = data.map(item => parseFloat(item.net) || 0);
 
-        document.getElementById('revenue-chart-container').innerHTML = '';
-
+        // Create the chart
         const options = {
             series: [
                 { name: 'Revenue', data: revenue },
@@ -302,92 +392,151 @@
                     fontFamily: "'Nunito', sans-serif"
                 },
                 y: {
-                    formatter: value => '₱' + value.toLocaleString(undefined, { minimumFractionDigits: 2 })
+                    formatter: value => '$' + value.toLocaleString(undefined, { minimumFractionDigits: 2 })
                 }
             }
         };
 
-        const chart = new ApexCharts(document.getElementById('revenue-chart-container'), options);
+        const chart = new ApexCharts(container, options);
         chart.render();
+    } catch (error) {
+        console.error("Error rendering chart:", error);
+        container.innerHTML = '<div class="alert alert-danger">Failed to render chart: ' + error.message + '</div>';
+    }
+}
+function renderMonthlySummary(data) {
+    const tbody = document.getElementById('monthly-summary');
+    if (!tbody) {
+        console.error("Monthly summary table body not found");
+        return;
     }
 
-    function renderMonthlyBreakdown(data) {
-        const tbody = document.getElementById('monthly-breakdown');
-        tbody.innerHTML = ''; // Clear previous rows
+    tbody.innerHTML = ''; // Clear previous rows
 
-        data.forEach(item => {
-            const netClass = item.net > 0 ? 'text-success' : (item.net < 0 ? 'text-danger' : 'text-muted');
+    // Get the last 6 months of data (or all if less than 6)
+    const recentData = [...data].slice(-6);
 
-            // Create a clickable link for the month
-            const monthLink = `<a href="/invoices/month/${item.month}" class="text-decoration-none fw-bold">${item.month}</a>`;
+    // Reverse the data so most recent month is on top
+    recentData.reverse().forEach(item => {
+        const netValue = parseFloat(item.net || 0);
+        const netClass = netValue > 0 ? 'text-success' : (netValue < 0 ? 'text-danger' : 'text-muted');
+        const trendIcon = netValue > 0 ? 'bi-arrow-up' : (netValue < 0 ? 'bi-arrow-down' : 'bi-dash');
+        const trendClass = netValue > 0 ? 'text-success' : (netValue < 0 ? 'text-danger' : 'text-muted');
 
-            const row = `
-                <tr>
-                    <td class="text-center">${monthLink}</td>
-                    <td class="text-primary text-end">$${item.revenue.toLocaleString()}</td>
-                    <td class="text-danger text-end">$${item.expenses.toLocaleString()}</td>
-                    <td class="${netClass} text-end fw-bold">$${item.net.toLocaleString()}</td>
-                </tr>
-            `;
-            tbody.innerHTML += row; // Append the row
-        });
+        const tr = document.createElement('tr');
+
+        // Month cell
+        const tdMonth = document.createElement('td');
+        tdMonth.className = 'text-center';
+        tdMonth.textContent = item.month;
+        tr.appendChild(tdMonth);
+
+        // Net cell
+        const tdNet = document.createElement('td');
+        tdNet.className = `${netClass} text-center`;
+        tdNet.textContent = formatCurrency(item.net);
+        tr.appendChild(tdNet);
+
+        // Trend cell with icon
+        const tdTrend = document.createElement('td');
+        tdTrend.className = 'text-center';
+        
+        const icon = document.createElement('i');
+        icon.className = `bi ${trendIcon} ${trendClass}`;
+        tdTrend.appendChild(icon);
+        
+        tr.appendChild(tdTrend);
+
+        // Append the row to tbody
+        tbody.appendChild(tr);
+    });
+}
+function renderMonthlyBreakdown(data) {
+    const tbody = document.getElementById('monthly-breakdown');
+    if (!tbody) {
+        console.error("Monthly breakdown table body not found");
+        return;
     }
     
-    function renderMonthlySummary(data) {
-        const tbody = document.getElementById('monthly-summary');
-        tbody.innerHTML = ''; // Clear previous rows
-        
-        // Only show the last 6 months or all if less than 6
-        const recentMonths = data.slice(-6);
-        
-        recentMonths.forEach((item, index) => {
-            const netClass = item.net > 0 ? 'text-success' : (item.net < 0 ? 'text-danger' : 'text-muted');
-            const prevMonth = index > 0 ? recentMonths[index-1].net : 0;
-            
-            // Create trend indicator
-            let trendIcon = '';
-            if (index > 0) {
-                if (item.net > prevMonth) {
-                    trendIcon = '<i class="bi bi-arrow-up-circle-fill text-success"></i>';
-                } else if (item.net < prevMonth) {
-                    trendIcon = '<i class="bi bi-arrow-down-circle-fill text-danger"></i>';
-                } else {
-                    trendIcon = '<i class="bi bi-dash-circle-fill text-muted"></i>';
-                }
-            }
-            
-            const row = `
-                <tr>
-                    <td class="text-center fw-bold">
-                        <a href="/invoices/month/${item.month}" class="text-decoration-none">${item.month}</a>
-                    </td>
-                    <td class="${netClass} text-end">$${item.net.toLocaleString()}</td>
-                    <td class="text-center">${trendIcon}</td>
-                </tr>
-            `;
-            tbody.innerHTML += row;
-        });
-    }
+    tbody.innerHTML = ''; // Clear previous rows
 
-    function exportTableToCSV() {
-        const rows = [['Month', 'Revenue ($)', 'Expenses ($)', 'Net ($)']];
-        document.querySelectorAll('#monthly-breakdown tr').forEach(tr => {
-            const row = Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim());
-            if (row.length) rows.push(row);
-        });
+    data.forEach(item => {
+        const netValue = parseFloat(item.net || 0);
+        const netClass = netValue > 0 ? 'text-success' : (netValue < 0 ? 'text-danger' : 'text-muted');
 
-        const csv = rows.map(r => r.join(',')).join('\n');
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        
+        // Create row and cells
+        const tr = document.createElement('tr');
+
+        // Month cell with link and invoice count badge
+        const tdMonth = document.createElement('td');
+        tdMonth.className = 'text-center';
+
+        // Create the month link
         const link = document.createElement('a');
-        link.setAttribute('href', url);
-        link.setAttribute('download', `financial_report_${document.getElementById('yearFilter').value}.csv`);
-        link.style.display = 'none';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    }
+        link.href = `/invoices/month/${item.month}`;
+        link.className = 'text-decoration-none fw-bold';
+        link.textContent = item.month;
+
+        tdMonth.appendChild(link);
+
+        // Check if invoice_count exists and is greater than 0
+        if (item.invoice_count !== undefined && item.invoice_count > 0) {
+            const badge = document.createElement('span');
+            badge.className = 'badge bg-light text-dark ms-2';
+            // Use the actual invoice_count value from the data
+            const invoiceText = item.invoice_count === 1 ? 'invoice' : 'invoices';
+            badge.textContent = `${item.invoice_count} ${invoiceText}`;
+            tdMonth.appendChild(badge);
+        }
+
+        tr.appendChild(tdMonth);
+
+        // Revenue cell
+        const tdRevenue = document.createElement('td');
+        tdRevenue.className = 'text-primary text-end';
+        tdRevenue.textContent = formatCurrency(item.revenue);
+        tr.appendChild(tdRevenue);
+
+        // Total expenses cell
+        const tdExpenses = document.createElement('td');
+        tdExpenses.className = 'text-danger text-end';
+        tdExpenses.textContent = formatCurrency(item.total_expenses);
+        tr.appendChild(tdExpenses);
+
+        // Net cell
+        const tdNet = document.createElement('td');
+        tdNet.className = `${netClass} text-end fw-bold`;
+        tdNet.textContent = formatCurrency(item.net);
+        tr.appendChild(tdNet);
+
+        // Append the row to tbody
+        tbody.appendChild(tr);
+    });
+}
+
+// Function to export table data to CSV
+function exportTableToCSV() {
+    const rows = [['Month', 'Revenue (₱)', 'Expenses (₱)', 'Net (₱)']];
+    document.querySelectorAll('#monthly-breakdown tr').forEach(tr => {
+        const row = Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim());
+        if (row.length) rows.push(row);
+    });
+
+    const csv = rows.map(r => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `financial_report_${document.getElementById('yearFilter').value}.csv`);
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+document.addEventListener('DOMContentLoaded', function() {
+    fetchRevenueData();
+});
 </script>
 @endpush
 

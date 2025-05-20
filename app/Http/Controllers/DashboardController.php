@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Models\GeneralExpenses;
 use App\Models\Invoice;
 use App\Services\CurrencyConversionService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
@@ -19,138 +22,266 @@ class DashboardController extends Controller
      * @return \Illuminate\Http\JsonResponse
      */
     public function getRevenueData(Request $request)
-    {
-        $year = $request->input('year', Carbon::now()->year);
-        $timeframe = $request->input('timeframe', 'year');
+{
+    $year = $request->input('year', Carbon::now()->year);
+    $timeframe = $request->input('timeframe', 'year');
+    $userId = Auth::id();
 
-        // Determine which months to include based on timeframe
-        $months = match ($timeframe) {
-            'month' => [Carbon::now()->format('F')],
-            'quarter' => collect([
-                'January', 'February', 'March',
-                'April', 'May', 'June',
-                'July', 'August', 'September',
-                'October', 'November', 'December'
-            ])
-            ->chunk(3)
-            ->get(ceil(Carbon::now()->month / 3) - 1)
-            ->all(),
-            default => [
-                'January', 'February', 'March', 'April', 'May', 'June',
-                'July', 'August', 'September', 'October', 'November', 'December'
-            ],
-        };
+    // Determine which months to include based on timeframe
+    $months = match ($timeframe) {
+        'month' => [Carbon::now()->format('F')],
+        'quarter' => collect([
+            'January', 'February', 'March',
+            'April', 'May', 'June',
+            'July', 'August', 'September',
+            'October', 'November', 'December'
+        ])
+        ->chunk(3)
+        ->get(ceil(Carbon::now()->month / 3) - 1)
+        ->all(),
+        default => [
+            'January', 'February', 'March', 'April', 'May', 'June',
+            'July', 'August', 'September', 'October', 'November', 'December'
+        ],
+    };
 
-        // Base query for invoices
-        $query = Invoice::where('status', 'done');
+    // Initialize currency conversion service
+    $currencyService = new CurrencyConversionService();
+    
+    // Initialize array to store invoices by month
+    $invoicesByMonth = [];
+    foreach ($months as $month) {
+        $invoicesByMonth[$month] = [];
+    }
+    
+    // Get individual invoices with proper user filtering
+    $invoiceQuery = Invoice::where('status', 'done')
+                          ->where('user_id', $userId); // Add user filtering
+    
+    // Add timeframe filters for invoices
+    if ($timeframe === 'month') {
+        $invoiceQuery->whereMonth('date_issued', Carbon::now()->month);
+    } elseif ($timeframe === 'quarter') {
+        $currentQuarter = ceil(Carbon::now()->month / 3);
+        $invoiceQuery->whereRaw('QUARTER(date_issued) = ?', [$currentQuarter]);
+    }
+    
+    // Add year filter for invoices
+    $invoiceQuery->whereYear('date_issued', $year);
+    
+    // Get individual invoice records with all needed fields
+    $invoices = $invoiceQuery->select('id', 'date_issued', 'amount', 'expenses', 'currency')
+        ->get();
         
-        // Add timeframe filters
-        if ($timeframe === 'month') {
-            $query->whereMonth('date_issued', Carbon::now()->month);
-        } elseif ($timeframe === 'quarter') {
-            $currentQuarter = ceil(Carbon::now()->month / 3);
-            $query->whereRaw('QUARTER(date_issued) = ?', [$currentQuarter]);
+    // Organize invoices by month for accurate processing
+    foreach ($invoices as $invoice) {
+        $invoiceMonth = Carbon::parse($invoice->date_issued)->format('F');
+        if (in_array($invoiceMonth, $months)) {
+            $invoicesByMonth[$invoiceMonth][] = $invoice;
         }
+    }
+
+    // Base query for general expenses
+    $expenseQuery = GeneralExpenses::where('user_id', $userId);
+    
+    // Add timeframe filters for general expenses
+    if ($timeframe === 'month') {
+        $expenseQuery->whereMonth('date', Carbon::now()->month);
+    } elseif ($timeframe === 'quarter') {
+        $currentQuarter = ceil(Carbon::now()->month / 3);
+        $expenseQuery->whereRaw('QUARTER(date) = ?', [$currentQuarter]);
+    }
+    
+    // Add year filter for general expenses
+    $expenseQuery->whereYear('date', $year);
+
+    // Get individual expense records for more accurate processing
+    $generalExpenses = $expenseQuery->select('id', 'date', 'amount')
+        ->get();
         
-        // Add year filter
-        $query->whereYear('date_issued', $year);
+    // Organize general expenses by month
+    $expensesByMonth = [];
+    foreach ($months as $month) {
+        $expensesByMonth[$month] = [];
+    }
+    
+    foreach ($generalExpenses as $expense) {
+        $expenseMonth = Carbon::parse($expense->date)->format('F');
+        if (in_array($expenseMonth, $months)) {
+            $expensesByMonth[$expenseMonth][] = $expense;
+        }
+    }
 
-        // Get raw revenue data grouped by month
-        $rawData = $query->selectRaw('MONTH(date_issued) as month_num, MONTHNAME(date_issued) as month, SUM(amount) as revenue, SUM(expenses) as expenses, currency')
-            ->groupBy('month_num', 'month', 'currency')
-            ->orderBy('month_num')
-            ->get();
+    // Initialize totals
+    $totals = [
+        'revenue' => 0,
+        'invoice_expenses' => 0,
+        'general_expenses' => 0,
+        'total_expenses' => 0,
+        'net' => 0,
+    ];
 
-        // Initialize currency conversion service
-        $currencyService = new CurrencyConversionService();
-
-        // Initialize totals
-        $totals = [
-            'revenue' => 0,
-            'expenses' => 0,
-            'net' => 0,
-        ];
-
-        // Process data for each month in our timeframe
-        $revenueData = collect($months)->map(function ($month) use ($rawData, $currencyService, &$totals) {
-            // Filter records that match the current month
-            $monthRecords = $rawData->filter(function ($item) use ($month) {
-                return $item->month === $month;
-            });
-
-            $monthRevenue = 0;
-            $monthExpenses = 0;
-
-            // Process each record for the month (may have multiple currencies)
-            foreach ($monthRecords as $record) {
-                $revenue = (float) $record->revenue;
-                $expenses = (float) $record->expenses;
-                $currency = $record->currency;
-
+    // Process data month by month with better error handling
+    $revenueData = collect($months)->map(function ($month) use (
+        $invoicesByMonth, 
+        $expensesByMonth, 
+        $currencyService, 
+        &$totals
+    ) {
+        $monthInvoices = $invoicesByMonth[$month] ?? [];
+        $monthExpenses = $expensesByMonth[$month] ?? [];
+        
+        $monthRevenue = 0;
+        $monthInvoiceExpenses = 0;
+        $invoiceCount = count($monthInvoices); // Just count them instead of incrementing
+        
+        // For debugging only - limit to first 5 IDs in production
+        $invoiceIds = collect($monthInvoices)->take(5)->pluck('id')->toArray();
+        
+        // Process each invoice individually for the month
+        foreach ($monthInvoices as $invoice) {
+            $revenue = (float) $invoice->amount;
+            $expenses = (float) $invoice->expenses;
+            $currency = $invoice->currency;
+        
+            try {
                 if ($currency !== 'USD') {
                     $convertedRevenue = $currencyService->convert($revenue, $currency, 'USD');
                     $convertedExpenses = $currencyService->convert($expenses, $currency, 'USD');
-                    
-                    $monthRevenue += $convertedRevenue['converted_amount'];
-                    $monthExpenses += $convertedExpenses['converted_amount'];
+        
+                    // Debug print
+                    Log::info("Invoice {$invoice->id} - Converted Revenue: {$convertedRevenue['converted_amount']}");
+        
+                    $monthRevenue += round($convertedRevenue['converted_amount'], 2);
+                    $monthInvoiceExpenses += round($convertedExpenses['converted_amount'], 2);
                 } else {
                     $monthRevenue += $revenue;
-                    $monthExpenses += $expenses;
+                    $monthInvoiceExpenses += $expenses;
                 }
+            } catch (\Exception $e) {
+                Log::error("Currency conversion error for invoice {$invoice->id}: " . $e->getMessage());
+                $monthRevenue += $revenue;
+                $monthInvoiceExpenses += $expenses;
             }
+        }
+        
 
-            $monthNet = $monthRevenue - $monthExpenses;
+        // Process each general expense for this month
+        $monthGeneralExpenses = collect($monthExpenses)->sum('amount');
 
-            // Accumulate totals
-            $totals['revenue'] += $monthRevenue;
-            $totals['expenses'] += $monthExpenses;
-            $totals['net'] += $monthNet;
+        // Calculate total expenses and net profit
+        $monthTotalExpenses = $monthInvoiceExpenses + $monthGeneralExpenses;
+        $monthNet = $monthRevenue - $monthTotalExpenses;
 
-            return [
-                'month' => $month,
-                'revenue' => (float) $monthRevenue,
-                'expenses' => (float) $monthExpenses,
-                'net' => (float) $monthNet,
-                'currency' => 'USD',
-            ];
-        });
+        // Accumulate totals
+        $totals['revenue'] += $monthRevenue;
+        $totals['invoice_expenses'] += $monthInvoiceExpenses;
+        $totals['general_expenses'] += $monthGeneralExpenses;
+        $totals['total_expenses'] += $monthTotalExpenses;
+        $totals['net'] += $monthNet;
 
-        return response()->json($revenueData->values()->all());
-    }
+        return [
+            'month' => $month,
+            'revenue' => round($monthRevenue, 2), // Round to avoid floating-point issues
+            'invoice_expenses' => round($monthInvoiceExpenses, 2),
+            'general_expenses' => round($monthGeneralExpenses, 2),
+            'total_expenses' => round($monthTotalExpenses, 2),
+            'net' => round($monthNet, 2),
+            'currency' => 'USD',
+            'invoice_count' => $invoiceCount, // For verification purposes
+            'invoice_sample' => $invoiceIds, // For debugging - only store a small sample
+        ];
+    });
 
+    $response = [
+        'monthly_data' => $revenueData->values()->all(),
+        'totals' => [
+            'revenue' => round($totals['revenue'], 2),
+            'invoice_expenses' => round($totals['invoice_expenses'], 2),
+            'general_expenses' => round($totals['general_expenses'], 2),
+            'total_expenses' => round($totals['total_expenses'], 2),
+            'net' => round($totals['net'], 2),
+            'currency' => 'USD'
+        ]
+    ];
+
+    return response()->json($response);
+}
     /**
      * Display invoices for a specific month
      *
      * @param string $month
      * @return \Illuminate\Http\Response
      */
-    public function showInvoicesByMonth($month)
+    public function showInvoicesByMonth(Request $request, $month)
     {
         // Sanitize input to ensure it's a valid month
         $formattedMonth = ucfirst(strtolower($month));
-
+    
         // Check if the month is valid
         $validMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
         
         if (!in_array($formattedMonth, $validMonths)) {
             return redirect()->route('dashboard')->with('error', 'Invalid month specified.');
         }
-
-        // Fetch invoices for the given gross_month and valid invoice_number
-        $invoices = DB::table('invoices')
-            ->where('gross_month', $formattedMonth)
+    
+        // Get current year (or you could pass year as a parameter from the dashboard)
+        $year = $request->input('year', date('Y'));
+        
+        // Get authenticated user's ID
+        $userId = Auth::id();
+    
+        // Find month number from name
+        $monthNumber = array_search($formattedMonth, $validMonths) + 1;
+    
+        // Initialize currency conversion service
+        $currencyService = new CurrencyConversionService();
+    
+        // Fetch invoices based on date_issued with 'done' status to match dashboard calculations
+        $baseInvoices = Invoice::whereMonth('date_issued', $monthNumber)
+            ->whereYear('date_issued', $year)
+            ->where('status', 'done') // Only include 'done' status invoices
+            ->where('user_id', $userId) // Add user filtering
             ->whereNotNull('invoice_no')
             ->where('invoice_no', '!=', '') // Avoid empty strings
             ->get();
-
+    
         // Check if invoices exist, otherwise, display a message
-        if ($invoices->isEmpty()) {
+        if ($baseInvoices->isEmpty()) {
             return redirect()->route('dashboard')->with('info', 'No invoices found for the selected month.');
         }
-
-        return view('dashboard.monthlyreports', compact('invoices', 'month'));
+    
+        // Process each invoice with currency conversion (converting to PHP)
+        $invoices = collect();
+        foreach ($baseInvoices as $invoice) {
+            $revenue = (float) $invoice->amount;
+            $expenses = (float) $invoice->expenses;
+            $currency = $invoice->currency;
+            
+            try {
+                // If currency is not PHP (Philippine Peso), convert it
+                if ($currency !== 'USD') {
+                    $convertedRevenue = $currencyService->convert($revenue, $currency, 'USD');
+                 
+                    
+                    // Debug print
+                    Log::info("Invoice {$invoice->id} - Converted Revenue: {$convertedRevenue['converted_amount']}");
+                    
+                    // Update invoice amounts with converted values
+                    $invoice->amount = round($convertedRevenue['converted_amount'], 2);
+                    $invoice->expenses = round($convertedExpenses['converted_amount'], 2);
+                }
+                // If already PHP, no conversion needed
+            } catch (\Exception $e) {
+                Log::error("Currency conversion error for invoice {$invoice->id}: " . $e->getMessage());
+                // Keep original values if conversion fails
+            }
+            
+            $invoices->push($invoice);
+        }
+    
+        return view('dashboard.monthlyreports', compact('invoices', 'month', 'year'));
     }
-
     /**
      * Get overdue invoices data
      *

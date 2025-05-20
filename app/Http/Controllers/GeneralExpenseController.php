@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\GeneralExpenses;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class GeneralExpenseController extends Controller
 {
@@ -13,16 +14,65 @@ class GeneralExpenseController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function index()
+    public function index(Request $request)
     {
-        $expenses = GeneralExpenses::where('user_id', Auth::id())
-            ->orderBy('date', 'desc')
-            ->paginate(10);
-            
-        $totalAmount = GeneralExpenses::where('user_id', Auth::id())->sum('amount');
-        $categories = GeneralExpenses::distinct('category')->pluck('category');
+        $year = $request->input('year');
+        $month = $request->input('month');
         
-        return view('expenses.index', compact('expenses', 'totalAmount', 'categories'));
+        // Get available years for the dropdown
+        $availableYears = GeneralExpenses::where('user_id', Auth::id())
+            ->selectRaw('YEAR(date) as year')
+            ->distinct()
+            ->orderBy('year', 'desc')
+            ->pluck('year');
+        
+        // Calculate total expenses for the current view
+        $baseQuery = GeneralExpenses::where('user_id', Auth::id());
+        
+        if ($year && $month) {
+            // Show specific month expenses
+            $baseQuery->whereYear('date', $year)
+                     ->whereMonth('date', $month);
+            
+            $monthExpenses = $baseQuery->orderBy('date', 'desc')
+                                     ->paginate(10);
+                
+            $totalAmount = $baseQuery->sum('amount');
+            
+            return view('expenses.index', compact('monthExpenses', 'totalAmount', 'availableYears'));
+        } 
+        elseif ($year) {
+            // Show monthly summary for selected year
+            $monthlyExpenses = GeneralExpenses::where('user_id', Auth::id())
+                ->selectRaw('MONTH(date) as month, COUNT(*) as count, SUM(amount) as total')
+                ->whereYear('date', $year)
+                ->groupBy('month')
+                ->orderBy('month')
+                ->get();
+                
+            $totalAmount = GeneralExpenses::where('user_id', Auth::id())
+                ->whereYear('date', $year)
+                ->sum('amount');
+            
+            return view('expenses.index', compact('monthlyExpenses', 'totalAmount', 'availableYears'));
+        }
+        else {
+            // Show yearly summary
+            $yearlyExpenses = GeneralExpenses::where('user_id', Auth::id())
+                ->selectRaw('YEAR(date) as year, COUNT(*) as count, SUM(amount) as total')
+                ->groupBy('year')
+                ->orderBy('year', 'desc')
+                ->get();
+                
+            $totalAmount = GeneralExpenses::where('user_id', Auth::id())
+                ->sum('amount');
+            
+            $categories = GeneralExpenses::where('user_id', Auth::id())
+                ->distinct('category')
+                ->pluck('category');
+            
+            return view('expenses.index', compact('yearlyExpenses', 'totalAmount', 'availableYears', 'categories'));
+        }
     }
 
     /**
@@ -66,7 +116,7 @@ class GeneralExpenseController extends Controller
     /**
      * Display the specified expense.
      *
-     * @param  \App\Models\GeneralExpense  $expense
+     * @param  \App\Models\GeneralExpenses  $expense
      * @return \Illuminate\Http\Response
      */
     public function show(GeneralExpenses $expense)
@@ -82,7 +132,7 @@ class GeneralExpenseController extends Controller
     /**
      * Show the form for editing the specified expense.
      *
-     * @param  \App\Models\GeneralExpense  $expense
+     * @param  \App\Models\GeneralExpenses  $expense
      * @return \Illuminate\Http\Response
      */
     public function edit(GeneralExpenses $expense)
@@ -100,7 +150,7 @@ class GeneralExpenseController extends Controller
      * Update the specified expense in storage.
      *
      * @param  \Illuminate\Http\Request  $request
-     * @param  \App\Models\GeneralExpense  $expense
+     * @param  \App\Models\GeneralExpenses  $expense
      * @return \Illuminate\Http\Response
      */
     public function update(Request $request, GeneralExpenses $expense)
@@ -131,7 +181,7 @@ class GeneralExpenseController extends Controller
     /**
      * Remove the specified expense from storage.
      *
-     * @param  \App\Models\GeneralExpense  $expense
+     * @param  \App\Models\GeneralExpenses  $expense
      * @return \Illuminate\Http\Response
      */
     public function destroy(GeneralExpenses $expense)

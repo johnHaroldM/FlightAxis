@@ -23,9 +23,10 @@ body {
 }
 
 .container {
-    width: 100%;
-    padding: 10px 30px; /* Increased horizontal padding */
-    margin-bottom: 60px;
+    width: 95%;
+    max-width: 95%;
+    padding: 10px 20px;
+    margin: 0 auto 60px auto;
 }
 
 .company-header {
@@ -57,20 +58,27 @@ body {
 .invoice-title {
     background-color: #2b5797;
     color: white;
-    padding: 10px 0; /* Remove horizontal padding to allow full width */
+    padding: 10px 0;
     font-size: 14pt;
     font-weight: bold;
-    text-align: center; /* Center the text */
-    margin: 0 -30px 15px -30px; /* Negative margins to extend beyond container padding */
+    text-align: center;
+    margin: 0 25px 15px 25px;
     letter-spacing: 2px;
 }
 
+/* Company logo styling */
+.company-logo {
+    max-height: 60px; /* Adjust height as needed */
+    max-width: 300px; /* Adjust width as needed */
+    height: auto;
+    width: auto;
+    margin-bottom: 10px;
+}
 
-/* Invoice header section for invoice no and date */
+/* Invoice header section for invoice no and date - ALIGNED WITH TABLE */
 .invoice-header-section {
-    margin-bottom: 15px;
-    text-align: right;
-    padding-right: 30px; /* Match the padding of invoice-details-section */
+    margin: 0 25px 15px 25px; /* Same margins as table-section */
+    text-align: left; /* Changed from right to left to align with containers below */
 }
 
 .invoice-basic-info {
@@ -79,9 +87,7 @@ body {
     padding: 12px 20px;
     background-color: #ffffff;
     min-width: 250px;
-    margin-right: 0; /* Remove margin to align with box below */
 }
-
 .invoice-basic-info .detail-row {
     display: table;
     width: 100%;
@@ -102,26 +108,25 @@ body {
     font-size: 9pt;
 }
 
-/* Header layout - side by side */
+/* Header layout - side by side - ALIGNED WITH TABLE */
 .header-section {
     display: table;
     width: 100%;
-    margin-bottom: 20px;
+    margin: 0 25px 20px 25px; /* Same margins as table-section */
 }
 
 .bill-to-section {
     display: table-cell;
-    width: 55%; /* Increased width to balance the layout */
+    width: 55%;
     vertical-align: top;
-    padding-right: 15px;
+    padding-right: 48px;
 }
 
 .invoice-details-section {
     display: table-cell;
-    width: 45%; /* Reduced width to create space */
+    width: 60%;
     vertical-align: top;
-    padding-left: 15px;
-    padding-right: 30px; /* Add right padding */
+    padding-right: 52px;
 }
 
 .bill-to {
@@ -212,16 +217,14 @@ body {
     margin-bottom: 3px;
 }
 
-/* Payment terms section - moved away from edge */
+/* Payment terms section - ALIGNED WITH TABLE */
 .payment-terms-container {
-    margin: 0 15px 15px 15px; /* Added left and right margins */
-    padding: 0 10px; /* Added horizontal padding */
+    margin: 0 25px 15px 25px; /* Same margins as table-section */
 }
 
 /* Table styling */
 .table-section {
-    margin-bottom: 15px;
-    margin: 0 20px 15px 20px; /* Add significant margins to move table away from edges */
+    margin: 0 25px 15px 25px;
 }
 
 table {
@@ -244,23 +247,23 @@ td {
     border: 1px solid #ddd;
     padding: 6px 4px;
     font-size: 9pt;
-    text-align: center; /* This ensures all cells are centered */
+    text-align: center;
 }
 
 td:nth-child(2) {
-    text-align: center; /* Changed from left to center */
-    padding: 6px 4px; /* Removed the extra left padding */
+    text-align: center;
+    padding: 6px 4px;
 }
 
 tr:nth-child(even) {
     background-color: #f8f9fa;
 }
 
-/* Total section */
+/* Total section - ALIGNED WITH TABLE */
 .total-section {
     margin-top: 15px;
     text-align: right;
-    padding-right: 20px; /* Match table margins */
+    margin: 15px 25px 0 25px; /* Same margins as table-section */
 }
 
 .grand-total {
@@ -288,19 +291,20 @@ tr:nth-child(even) {
     margin-top: 20px;
     display: table;
     width: 100%;
+    padding: 0 20px;
 }
 
 .payment-terms-section {
     display: table-cell;
     width: 50%;
-    padding-right: 15px;
+    padding-right: 20px;
     vertical-align: top;
 }
 
 .bank-details-section {
     display: table-cell;
     width: 50%;
-    padding-left: 15px;
+    padding-left: 20px;
     vertical-align: top;
 }
 
@@ -309,7 +313,7 @@ tr:nth-child(even) {
     padding: 10px;
     background-color: #f9f9f9;
     font-size: 8pt;
-    margin: 0 10px; /* Added horizontal margins to move away from edge */
+    margin: 0 10px;
 }
 
 .payment-terms h6, .bank-details h6 {
@@ -442,7 +446,6 @@ tr:nth-child(even) {
         height: 640px !important;
     }
 }
-
 </style>
 </head>
 <body>
@@ -453,11 +456,27 @@ tr:nth-child(even) {
     @endif
     
     <!-- Company Header -->
-    <div class="company-header">
+    <!-- Company Header -->
+<div class="company-header">
+    @php
+        $logoPath = public_path('img/FlightAxis11.png');
+        $logoData = '';
+        if (file_exists($logoPath)) {
+            $logoData = base64_encode(file_get_contents($logoPath));
+            $extension = pathinfo($logoPath, PATHINFO_EXTENSION);
+            $logoSrc = 'data:image/' . $extension . ';base64,' . $logoData;
+        }
+    @endphp
+    
+    @if(!empty($logoData))
+        <img src="{{ $logoSrc }}" alt="Company Logo" class="company-logo">
+    @else
         <h3>FLIGHT AXIS</h3>
-        <h5>Document Processing and Air Transport Services</h5>
-        <p>3F RM 310-A Pair PKGSS Center Ninoy Aquino Ave. NAIA Compound Brg 198, Pasay City 1300 Philippines</p>
-    </div>
+    @endif
+    
+    <h5>Document Processing and Air Transport Services</h5>
+    <p>3F RM 310-A Pair PKGSS Center Ninoy Aquino Ave. NAIA Compound Brg 198, Pasay City 1300 Philippines</p>
+</div>
     
     <div class="invoice-title">INVOICE</div>
     

@@ -4,8 +4,10 @@
             {{ session('status') }}
         </div>
     @endif
-
-    <h4 class="mb-4 text-center">{{ __('Welcome Back') }}</h4>
+ <div class="text-center">
+    <img src="{{ asset('img/FlightAxis11.png') }}" alt="Logo" class="mb-3" style="height: 175px; width: auto;">
+</div>
+    <h4 class="mb-4 text-center">{{ __('') }}</h4>
 
     <form method="POST" action="{{ route('login') }}">
         @csrf

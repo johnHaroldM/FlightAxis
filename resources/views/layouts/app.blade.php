@@ -62,9 +62,10 @@ body {
 
 /* ========== HEADER STYLES ========== */
 .main-header {
-    height: var(--header-height);
-    background: linear-gradient(135deg, var(--primary-blue), var(--dark-blue));
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    height: 90px; /* Increased header height */
+    background: white;
+    box-shadow: 0 1px 5px rgba(30, 60, 114, 0.2), 
+            0 3px 10px rgba(42, 82, 152, 0.1);
     padding: 0;
     position: fixed;
     top: 0;
@@ -73,6 +74,13 @@ body {
     z-index: 1030;
     display: flex;
     align-items: center;
+    justify-content: center;
+}
+
+.header-logo {
+    height: 75px; /* Increased logo size to fit the larger header */
+    width: auto;
+    max-width: 250px; /* Optional: adjust max width as needed */
 }
 
 .header-brand {
@@ -126,7 +134,7 @@ body {
 .sidebar-toggle-btn {
     background: transparent;
     border: none;
-    color: #fff;
+    color: #2a5298;
     font-size: 1.2rem;
     cursor: pointer;
     height: var(--header-height);
@@ -643,18 +651,19 @@ th {
     @yield('styles')
 </head>
 <body>
-    <!-- Header -->
-    <header class="main-header  ">
+
+<!-- Header -->
+<header class="main-header">
     <!-- Toggle will be injected here -->
     <div class="header-left d-flex align-items-center position-absolute start-0 top-50 translate-middle-y ms-3">
         <!-- JS inserts the toggle here -->
     </div>
 
-    <!-- Brand centered -->
+    <!-- Brand centered with logo -->
     <div class="header-brand mx-auto text-center">
-        <a href="{{ url('/dashboard') }}" class="d-flex align-items-center gap-2 text-decoration-none ">
-            <i class="fas fa-file-invoice-dollar"></i>
-            <span class="fw-bold">FlightAxis</span>
+        <a href="{{ url('/dashboard') }}" class="d-flex align-items-center justify-content-center gap-2 text-decoration-none">
+            <img src="img/FlightAxis10.png" alt="Logo" class="header-logo">
+            <span class="fw-bold"></span>
         </a>
     </div>
 </header>
@@ -808,7 +817,7 @@ th {
     <div class="main-content">
    
         <div class="content-wrapper">
-  
+
 
 
             @if(session('success'))

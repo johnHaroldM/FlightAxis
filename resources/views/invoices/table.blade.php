@@ -76,8 +76,8 @@
                     <td>{{ date('M d, Y', strtotime($invoice->date_issued)) }}</td>
                     <td>{{ $invoice->currency }}</td>
                     <td>{{ number_format($invoice->amount, 2) }}</td>
-                    <td> {{ $invoice->expenses }}</td>
-                    <td> {{ $invoice->revenue }}</td>
+                    <td>{{ $invoice->expenses }}</td>
+                    <td>{{ $invoice->revenue }}</td>
                     <td>
                         <select class="form-select form-select-sm status-select fw-semibold rounded-pill shadow-sm"
                                 data-id="{{ $invoice->id }}"
@@ -90,29 +90,29 @@
                         </select>
                     </td>
                     <td>
-                    <div class="btn-group action-buttons" role="group">
-                        <button type="button" class="btn btn-sm action-btn view-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="View Details">
-                            <i class="bi bi-eye"></i>
-                        </button>
-                        <button type="button" class="btn btn-sm action-btn edit-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="Edit Invoice">
-                            <i class="bi bi-pencil"></i>
-                        </button>
-                        @if(userHasPermission('delete_invoice'))
-                        <button type="button" class="btn btn-sm action-btn delete-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="Delete Invoice">
-                            <i class="bi bi-trash"></i>
-                        </button>
-                        @endif
-                    </div>
+                        <div class="btn-group action-buttons" role="group">
+                            <button type="button" class="btn btn-sm action-btn view-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="View Details">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm action-btn edit-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="Edit Invoice">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            @if(userHasPermission('delete_invoice'))
+                            <button type="button" class="btn btn-sm action-btn delete-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="Delete Invoice">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                            @endif
+                        </div>
                     </td>
                 </tr>
             @empty
-            <tr>
-        <td colspan="7" class="text-center text-muted py-5">
-            <i class="bi bi-file-earmark-x fs-1 d-block mb-2"></i>
-            <strong>No data found</strong>
-            <p class="mt-2 mb-0">There are no invoices available at the moment.</p>
-        </td>
-    </tr>
+                <tr>
+                    <td colspan="10" class="text-center text-muted py-5">
+                        <i class="bi bi-file-earmark-x fs-1 d-block mb-2"></i>
+                        <strong>No data found</strong>
+                        <p class="mt-2 mb-0">There are no invoices available at the moment.</p>
+                    </td>
+                </tr>
             @endforelse
         </tbody>
     </table>

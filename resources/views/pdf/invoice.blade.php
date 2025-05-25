@@ -21,182 +21,311 @@ body {
     position: relative;
     min-height: 100%;
 }
-/* Add this to your CSS */
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  margin-right: -10px;
-  margin-left: -10px;
-  width: 100%;
-  clear: both;
-}
 
-.col-6 {
-  width: 50%;
-  float: left;
-  padding: 0 10px;
-  box-sizing: border-box;
-}
-
-/* This ensures the row doesn't collapse */
-.row::after {
-  content: "";
-  display: table;
-  clear: both;
-}
-
-/* Add some margin between sections */
-.row + .row {
-  margin-top: 15px;
-}
 .container {
     width: 100%;
-    padding: 10px 15px;
-    margin-bottom: 60px; /* Space for the footer */
+    padding: 10px 30px; /* Increased horizontal padding */
+    margin-bottom: 60px;
 }
 
 .company-header {
     text-align: center;
-    margin-bottom: 15px;
-    border-bottom: 1px solid #ddd;
-    padding-bottom: 5px;
+    margin-bottom: 20px;
+    border-bottom: 2px solid #2b5797;
+    padding-bottom: 10px;
 }
 
 .company-header h3 {
     margin: 0;
-    font-size: 16pt;
+    font-size: 18pt;
     color: #2b5797;
+    font-weight: bold;
 }
 
 .company-header h5 {
-    margin: 2px 0;
-    font-size: 10pt;
+    margin: 5px 0;
+    font-size: 11pt;
     color: #333;
 }
 
 .company-header p {
-    margin: 2px 0;
-    font-size: 8pt;
+    margin: 3px 0;
+    font-size: 9pt;
+    color: #666;
 }
 
 .invoice-title {
     background-color: #2b5797;
     color: white;
-    padding: 3px 8px;
-    font-size: 12pt;
+    padding: 10px 0; /* Remove horizontal padding to allow full width */
+    font-size: 14pt;
     font-weight: bold;
-    text-align: center;
-    margin-bottom: 8px;
+    text-align: center; /* Center the text */
+    margin: 0 -30px 15px -30px; /* Negative margins to extend beyond container padding */
+    letter-spacing: 2px;
 }
 
 
+/* Invoice header section for invoice no and date */
+.invoice-header-section {
+    margin-bottom: 15px;
+    text-align: right;
+    padding-right: 30px; /* Match the padding of invoice-details-section */
+}
 
+.invoice-basic-info {
+    display: inline-block;
+    border: 2px solid #2b5797;
+    padding: 12px 20px;
+    background-color: #ffffff;
+    min-width: 250px;
+    margin-right: 0; /* Remove margin to align with box below */
+}
+
+.invoice-basic-info .detail-row {
+    display: table;
+    width: 100%;
+    margin-bottom: 5px;
+}
+
+.invoice-basic-info .detail-label {
+    display: table-cell;
+    font-weight: bold;
+    color: #2b5797;
+    width: 50%;
+    font-size: 9pt;
+}
+
+.invoice-basic-info .detail-value {
+    display: table-cell;
+    width: 50%;
+    font-size: 9pt;
+}
+
+/* Header layout - side by side */
+.header-section {
+    display: table;
+    width: 100%;
+    margin-bottom: 20px;
+}
+
+.bill-to-section {
+    display: table-cell;
+    width: 55%; /* Increased width to balance the layout */
+    vertical-align: top;
+    padding-right: 15px;
+}
+
+.invoice-details-section {
+    display: table-cell;
+    width: 45%; /* Reduced width to create space */
+    vertical-align: top;
+    padding-left: 15px;
+    padding-right: 30px; /* Add right padding */
+}
 
 .bill-to {
-    padding: 8px;
-    border: 1px solid #ddd;
-    background-color: #f9f9f9;
-    min-height: 90px;
-    font-size: 9pt;
+    border: 2px solid #2b5797;
+    padding: 12px;
+    background-color: #f8f9fa;
+    min-height: 120px;
 }
 
 .bill-to h6 {
-    margin: 0 0 5px 0;
-    font-size: 10pt;
+    margin: 0 0 8px 0;
+    font-size: 11pt;
     color: #2b5797;
-    border-bottom: 1px solid #ddd;
-    padding-bottom: 3px;
+    font-weight: bold;
+    text-transform: uppercase;
 }
 
 .invoice-details {
-    padding: 8px;
-    border: 1px solid #ddd;
-    min-height: 90px;
-    font-size: 9pt;
+    border: 2px solid #2b5797;
+    padding: 12px;
+    min-height: 120px;
+    background-color: #ffffff;
 }
 
 .invoice-details .detail-row {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 3px;
+    display: table;
+    width: 100%;
+    margin-bottom: 5px;
 }
 
 .invoice-details .detail-label {
+    display: table-cell;
     font-weight: bold;
     color: #2b5797;
+    width: 40%;
+    font-size: 9pt;
 }
 
+.invoice-details .detail-value {
+    display: table-cell;
+    width: 60%;
+    font-size: 9pt;
+}
+
+/* Middle section */
+.middle-section {
+    display: table;
+    width: 100%;
+    margin-bottom: 15px;
+}
+
+.trip-ref-section {
+    display: table-cell;
+    width: 25%;
+    padding-right: 10px;
+}
+
+.operator-section {
+    display: table-cell;
+    width: 25%;
+    padding: 0 5px;
+}
+
+.aircraft-section {
+    display: table-cell;
+    width: 25%;
+    padding: 0 5px;
+}
+
+.remarks-section {
+    display: table-cell;
+    width: 25%;
+    padding-left: 10px;
+}
+
+.info-box {
+    border: 1px solid #ddd;
+    padding: 8px;
+    background-color: #f9f9f9;
+    font-size: 8pt;
+    min-height: 25px;
+}
+
+.info-box .label {
+    font-weight: bold;
+    color: #2b5797;
+    display: block;
+    margin-bottom: 3px;
+}
+
+/* Payment terms section - moved away from edge */
+.payment-terms-container {
+    margin: 0 15px 15px 15px; /* Added left and right margins */
+    padding: 0 10px; /* Added horizontal padding */
+}
+
+/* Table styling */
 .table-section {
-    margin-bottom: 10px;
+    margin-bottom: 15px;
+    margin: 0 20px 15px 20px; /* Add significant margins to move table away from edges */
 }
 
 table {
     width: 100%;
     border-collapse: collapse;
+    border: 2px solid #2b5797;
 }
 
 th {
     background-color: #2b5797;
     color: white;
-    text-align: left;
-    padding: 4px;
+    text-align: center;
+    padding: 8px 4px;
     font-size: 9pt;
+    font-weight: bold;
+    border: 1px solid #fff;
 }
 
 td {
     border: 1px solid #ddd;
-    padding: 4px;
-    font-size: 8pt;
+    padding: 6px 4px;
+    font-size: 9pt;
+    text-align: center; /* This ensures all cells are centered */
+}
+
+td:nth-child(2) {
+    text-align: center; /* Changed from left to center */
+    padding: 6px 4px; /* Removed the extra left padding */
 }
 
 tr:nth-child(even) {
-    background-color: #f2f2f2;
+    background-color: #f8f9fa;
 }
 
+/* Total section */
 .total-section {
-    margin-top: 10px;
-    margin-left: auto;
+    margin-top: 15px;
     text-align: right;
-    width: 40%;
-}
-
-.total-row {
-    display: flex;
-    justify-content: space-between;
-    padding: 5px 0;
-    font-weight: bold;
+    padding-right: 20px; /* Match table margins */
 }
 
 .grand-total {
-    background-color: #f9f9f9;
-    font-size: 11pt;
-    padding: 5px;
-    border-top: 2px solid #2b5797;
-    border-bottom: 2px solid #2b5797;
+    display: inline-block;
+    background-color: #2b5797;
+    color: white;
+    font-size: 12pt;
+    font-weight: bold;
+    padding: 10px 20px;
+    border: 2px solid #2b5797;
+    min-width: 200px;
 }
 
-.bank-details {
-    margin-top: 10px;
+.grand-total .label {
+    display: inline-block;
+    margin-right: 20px;
+}
+
+.grand-total .amount {
+    display: inline-block;
+}
+
+/* Bank details and payment terms */
+.bottom-section {
+    margin-top: 20px;
+    display: table;
+    width: 100%;
+}
+
+.payment-terms-section {
+    display: table-cell;
+    width: 50%;
+    padding-right: 15px;
+    vertical-align: top;
+}
+
+.bank-details-section {
+    display: table-cell;
+    width: 50%;
+    padding-left: 15px;
+    vertical-align: top;
+}
+
+.payment-terms, .bank-details {
     border: 1px solid #ddd;
-    padding: 8px;
+    padding: 10px;
     background-color: #f9f9f9;
     font-size: 8pt;
+    margin: 0 10px; /* Added horizontal margins to move away from edge */
 }
 
-.bank-details h5 {
-    margin: 0 0 5px 0;
+.payment-terms h6, .bank-details h6 {
+    margin: 0 0 8px 0;
     color: #2b5797;
-    border-bottom: 1px solid #ddd;
-    padding-bottom: 3px;
     font-size: 10pt;
+    font-weight: bold;
 }
 
-.bank-info p {
-    margin: 2px 0;
+.bank-details p {
+    margin: 3px 0;
+    line-height: 1.4;
 }
 
 .footer {
-    position: fixed; /* Changed from absolute to fixed */
+    position: fixed;
     bottom: 15px;
     left: 15px;
     right: 15px;
@@ -205,17 +334,7 @@ tr:nth-child(even) {
     color: #777;
     border-top: 1px solid #ddd;
     padding-top: 5px;
-    height: 50px; /* Define a fixed height for the footer */
-}
-
-
-
-.payment-terms {
-    margin-bottom: 8px;
-    padding: 6px;
-    border: 1px solid #ddd;
-    background-color: #f9f9f9;
-    font-size: 8pt;
+    height: 50px;
 }
 
 .watermark {
@@ -231,14 +350,8 @@ tr:nth-child(even) {
 }
 
 .info-content {
-    line-height: 1.2;
-}
-
-.subtle-heading {
-    font-weight: bold;
-    color: #2b5797;
+    line-height: 1.3;
     font-size: 9pt;
-    margin: 0 0 2px 0;
 }
 
 /* Page break styling */
@@ -246,16 +359,15 @@ tr:nth-child(even) {
     page-break-after: always;
 }
 
-/* Attachment page styling */
+/* Attachment styling remains the same */
 .attachment-page {
     height: 100%;
     width: 100%;
     position: relative;
     padding: 10px;
-    padding-bottom: 60px; /* Same value as container padding-bottom */
+    padding-bottom: 60px;
 }
 
-/* Attachment number styling */
 .attachment-number {
     position: absolute;
     top: 15px;
@@ -265,7 +377,6 @@ tr:nth-child(even) {
     color: #2b5797;
 }
 
-/* Page number styling */
 .page-number {
     position: absolute;
     bottom: 15px;
@@ -292,9 +403,9 @@ tr:nth-child(even) {
 }
 
 .attachment-image {
-    width: 480px;  /* Fixed width for consistent size */
-    height: 640px; /* Fixed height for consistent size */
-    object-fit: contain; /* Maintain aspect ratio */
+    width: 480px;
+    height: 640px;
+    object-fit: contain;
     margin: 0 auto;
     box-shadow: 0 2px 5px rgba(0,0,0,0.1);
 }
@@ -325,7 +436,6 @@ tr:nth-child(even) {
     padding: 20px;
 }
 
-/* Media query for print to ensure consistency */
 @media print {
     .attachment-image {
         width: 480px !important;
@@ -351,82 +461,85 @@ tr:nth-child(even) {
     
     <div class="invoice-title">INVOICE</div>
     
-    <div class="row">
-        <!-- Client Information - Left Side -->
-        <div class="col-6">
+    <!-- Invoice Number and Date Section -->
+    <div class="invoice-header-section">
+        <div class="invoice-basic-info">
+            <div class="detail-row">
+                <span class="detail-label">INVOICE NO.:</span>
+                <span class="detail-value">{{ $receipt->invoice->invoice_no }}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">DATE:</span>
+                <span class="detail-value">{{ \Carbon\Carbon::parse($receipt->invoice->date_issued)->format('d-M-y') }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header Section with Bill To and Other Details -->
+    <div class="header-section">
+        <!-- Bill To Section -->
+        <div class="bill-to-section">
             <div class="bill-to">
-                <h6>BILL TO:</h6>
+                <h6>To</h6>
                 <div class="info-content">
-                    <strong>{{ $receipt->invoice->client->client_name }}</strong><br>
+                    <strong>"{{ $receipt->invoice->client->client_name }}"</strong><br><br>
                     @php
-    $address = $receipt->invoice->client->address->first();
-@endphp
+                        $address = $receipt->invoice->client->address->first();
+                    @endphp
 
-@if ($address)
-    {{ $address->building_no }} {{ $address->street }}<br>
-    {{ $address->city }}, {{ $address->region }} {{ $address->postal_code }}<br>
-    {{ $address->country }}
-@else
-    No address provided
-@endif
-
-
+                    @if ($address)
+                        {{ $address->building_no }} {{ $address->street }}<br>
+                        {{ $address->city }}, {{ $address->region }} {{ $address->postal_code }}<br>
+                        {{ $address->country }}
+                    @else
+                        No address provided
+                    @endif
 
                     @if($receipt->invoice->client->contact_person)
-                    Contact: {{ $receipt->invoice->client->contact_person }}<br>
+                    <br>Contact: {{ $receipt->invoice->client->contact_person }}
                     @endif
                     @if($receipt->invoice->client->email)
-                    Email: {{ $receipt->invoice->client->email }}<br>
+                    <br>Email: {{ $receipt->invoice->client->email }}
                     @endif
                     @if($receipt->invoice->client->phone)
-                    Phone: {{ $receipt->invoice->client->phone }}
+                    <br>Phone: {{ $receipt->invoice->client->phone }}
                     @endif
                 </div>
             </div>
         </div>
         
-        <!-- Invoice Details - Right Side -->
-        <div class="col-6">
+        <!-- Invoice Details Section -->
+        <div class="invoice-details-section">
             <div class="invoice-details">
                 <div class="detail-row">
-                    <span class="detail-label">INVOICE NO.:</span>
-                    <span>{{ $receipt->invoice->invoice_no }}</span>
+                    <span class="detail-label">Trip Reference No.:</span>
+                    <span class="detail-value">{{ $receipt->trip_reference ?? '' }}</span>
                 </div>
                 <div class="detail-row">
-                    <span class="detail-label">DATE:</span>
-                    <span>{{ \Carbon\Carbon::parse($receipt->invoice->date_issued)->format('M d, Y') }}</span>
+                    <span class="detail-label">Operator:</span>
+                    <span class="detail-value">{{ $receipt->operator ?? '' }}</span>
                 </div>
                 <div class="detail-row">
-                    <span class="detail-label">TRIP REF:</span>
-                    <span>{{ $receipt->trip_reference ?? 'N/A' }}</span>
+                    <span class="detail-label">Aircraft Type:</span>
+                    <span class="detail-value">{{ $receipt->aircraft_type ?? '' }}</span>
                 </div>
                 <div class="detail-row">
-                    <span class="detail-label">OPERATOR:</span>
-                    <span>{{ $receipt->operator ?? 'N/A' }}</span>
+                    <span class="detail-label">Aircraft Registry:</span>
+                    <span class="detail-value">{{ $receipt->aircraft_registry ?? '' }}</span>
                 </div>
                 <div class="detail-row">
-                    <span class="detail-label">AIRCRAFT:</span>
-                    <span>{{ $receipt->aircraft_type ?? 'N/A' }} / {{ $receipt->aircraft_registry ?? 'N/A' }}</span>
+                    <span class="detail-label">Remarks:</span>
+                    <span class="detail-value">{{ $receipt->remarks ?? '' }}</span>
                 </div>
             </div>
         </div>
     </div>
     
-    <!-- Remarks & Payment Terms Section -->
-    <div class="row">
-        <div class="col-6">
-            <div class="payment-terms">
-                <div class="subtle-heading">PAYMENT TERMS:</div>
-                {{ $receipt->payment_terms ?? 'Due upon receipt' }}
-            </div>
-        </div>
-        <div class="col-6">
-            @if($receipt->remarks)
-            <div class="payment-terms">
-                <div class="subtle-heading">REMARKS:</div>
-                {{ $receipt->remarks }}
-            </div>
-            @endif
+    <!-- Payment Terms - Updated with better spacing -->
+    <div class="payment-terms-container">
+        <div class="info-box">
+            <span class="label">Payment terms:</span>
+            {{ $receipt->payment_terms ?? 'Due upon receipt' }}
         </div>
     </div>
     
@@ -436,11 +549,10 @@ tr:nth-child(even) {
             <thead>
                 <tr>
                     <th width="5%">#</th>
-                    <th width="35%">Description</th>
-                    <th width="15%">Currency</th>
-                    <th width="15%">Unit Price</th>
-                    <th width="10%">Unit</th>
-                    <th width="15%">Rate</th>
+                    <th width="40%">DESCRIPTION</th>
+                    <th width="12%">UNIT PRICE</th>
+                    <th width="8%">UNIT</th>
+                    <th width="15%">RATE</th>
                 </tr>
             </thead>
             <tbody>
@@ -448,25 +560,23 @@ tr:nth-child(even) {
                 <tr>
                     <td>{{ $index + 1 }}</td>
                     <td>{{ $item->description }}</td>
-                    <td>{{ $item->currency }}</td>
-                    <td>{{ number_format($item->unit_price, 2) }}</td>
+                    <td>{{ $item->currency }} {{ number_format($item->unit_price, 2) }}</td>
                     <td>{{ $item->quantity }}</td>
-                    <td>{{ number_format($item->rate, 2) }}</td>
+                    <td>{{ $item->currency }} {{ number_format($item->rate, 2) }}</td>
                 </tr>
             @endforeach
             
             @if(count($receipt->receiptItems) < 1)
                 <tr>
-                    <td colspan="6" style="text-align: center;">No items found for this invoice</td>
+                    <td colspan="5" style="text-align: center;">No items found for this invoice</td>
                 </tr>
             @endif
             
             <!-- Add empty rows if needed to maintain consistent height -->
-            @if(count($receipt->receiptItems) < 5)
-                @for($i = 0; $i < (5 - count($receipt->receiptItems)); $i++)
+            @if(count($receipt->receiptItems) < 8)
+                @for($i = 0; $i < (8 - count($receipt->receiptItems)); $i++)
                 <tr>
                     <td>&nbsp;</td>
-                    <td></td>
                     <td></td>
                     <td></td>
                     <td></td>
@@ -480,36 +590,34 @@ tr:nth-child(even) {
     
     <!-- Grand Total Section -->
     <div class="total-section">
-        <div class="total-row grand-total">
-            <span>GRAND TOTAL:</span>
-            <span>{{ $receipt->invoice->currency }} {{ number_format($receipt->grand_total ?? $receipt->invoice->amount, 2) }}</span>
+        <div class="grand-total">
+            <span class="label">GRAND TOTAL</span>
+            <span class="amount">{{ $receipt->invoice->currency }} {{ number_format($receipt->grand_total ?? $receipt->invoice->amount, 2) }}</span>
         </div>
     </div>
     
     <!-- Bank Details Section -->
     @if($receipt->bankAccount)
-    <div class="bank-details">
-        <h5>BANK DETAILS</h5>
-        <p><strong>Bank Name:</strong> {{ $receipt->bankAccount->bank_name }}</p>
-        <p><strong>Account Name:</strong> {{ $receipt->bankAccount->account_name }}</p>
-        <p><strong>Dollar Account No.:</strong> {{ $receipt->bankAccount->account_number }}</p>
-        <p><strong>Swift Code:</strong> {{ $receipt->bankAccount->swift_code }}</p>
+    <div style="margin-top: 20px;">
+        <div class="bank-details">
+            <h6>BANK DETAILS</h6>
+            <p><strong>Bank Name:</strong> {{ $receipt->bankAccount->bank_name }}</p>
+            <p><strong>Account Name:</strong> {{ $receipt->bankAccount->account_name }}</p>
+            <p><strong>Dollar Account No.:</strong> {{ $receipt->bankAccount->account_number }}</p>
+            <p><strong>Swift Code:</strong> {{ $receipt->bankAccount->swift_code }}</p>
+        </div>
     </div>
-@endif
-
-
-
+    @endif
     
     <!-- Footer Section -->
-   <!-- Change your footer section to this -->
-<div class="footer">
-    <p>Thank you for your business! This is a computer-generated document and does not require a signature.</p>
-    <p>For any inquiries regarding this invoice, please contact us at support@flightaxis.com</p>
-    
-    @if($receipt->receiptMedia->count() > 0)
-    <p>Attachments: {{ $receipt->receiptMedia->count() }} (see following pages)</p>
-    @endif
-</div>
+    <div class="footer">
+        <p>Thank you for your business! This is a computer-generated document and does not require a signature.</p>
+        <p>For any inquiries regarding this invoice, please contact us at support@flightaxis.com</p>
+        
+        @if($receipt->receiptMedia->count() > 0)
+        <p>Attachments: {{ $receipt->receiptMedia->count() }} (see following pages)</p>
+        @endif
+    </div>
 </div>
 
 <!-- Numbered attachments with consistent image size -->
@@ -556,6 +664,5 @@ tr:nth-child(even) {
         </div>
     @endforeach
 @endif
-    </div>
 </body>
 </html>

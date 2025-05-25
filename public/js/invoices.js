@@ -192,9 +192,15 @@ $(document).ready(function () {
     }
 });
 $(document).ready(function () {
+    // Initialize status styling on page load
+    initializeStatusStyles();
+    
     // Trigger AJAX request when status is selected
     $('#statusFilter').on('change', function () {
         const selectedStatus = $(this).val();
+        
+        // Update status filter styling immediately
+        updateStatusStyling($(this), selectedStatus);
 
         $.ajax({
             url: '/invoices/filter', // Your route to filter invoices
@@ -203,14 +209,19 @@ $(document).ready(function () {
                 status: selectedStatus
             },
             success: function (response) {
-                // Update the table body with the filtered invoices
-                $('#invoiceTableBody').html(response.tableRows);
-
-                // If no data is returned, show "No Data Found" message with icons
-                if (response.tableRows === '') {
+                // Debug: Check what the server is returning
+                console.log("Full server response:", response);
+                console.log("Table rows HTML:", response.tableRows);
+                
+                // Check if response.tableRows contains proper table structure
+                if (response.tableRows && response.tableRows.trim() !== '') {
+                    // Update the table body with the filtered invoices
+                    $('#invoiceTableBody').html(response.tableRows);
+                } else {
+                    // If no data is returned, show "No Data Found" message with icons
                     $('#invoiceTableBody').html(`
                         <tr>
-                            <td colspan="6" class="text-center text-muted">
+                            <td colspan="10" class="text-center text-muted">
                                 <i class="bi bi-emoji-frown-fill" style="font-size: 2rem;"></i>
                                 <p class="mt-2" style="font-size: 1.2rem; color: #6c757d;">
                                     <strong>No invoices found</strong><br> 
@@ -221,14 +232,134 @@ $(document).ready(function () {
                     `);
                 }
 
+                // Re-initialize status styling after table refresh with delay
+                setTimeout(function() {
+                    initializeStatusStyles();
+                    applyRowColors();
+                }, 100);
+
                 // Optionally, update the pagination links
-                $('.d-flex.justify-content-center').html(response.pagination);
+                if (response.pagination) {
+                    $('.d-flex.justify-content-center').html(response.pagination);
+                }
             },
             error: function (xhr, status, error) {
                 console.error("Error filtering invoices:", error);
             }
         });
     });
+    
+    // Handle individual status changes in table rows (using event delegation)
+    $(document).on('change', '.status-select', function() {
+        const invoiceId = $(this).data('id');
+        const newStatus = $(this).val();
+        const csrfToken = $("meta[name='csrf-token']").attr("content");
+        const $select = $(this);
+        const row = $(this).closest('tr');
+        
+        // Send AJAX request to update status
+        $.ajax({
+            url: '/invoices/' + invoiceId + '/status',
+            type: 'PUT',
+            data: {
+                _token: csrfToken,
+                status: newStatus
+            },
+            success: function(response) {
+                if (response.success) {
+                    // Update select styling
+                    updateStatusStyling($select, newStatus);
+                    
+                    // Update row color
+                    applyRowColor(row, newStatus);
+                    
+                    // Show success message if SweetAlert is available
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Status Updated!',
+                            text: response.message || 'Invoice status has been updated.',
+                            timer: 1500,
+                            showConfirmButton: false
+                        });
+                    }
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error("Error updating status:", error);
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Oops...',
+                        text: 'There was an error updating the invoice status.'
+                    });
+                }
+            }
+        });
+    });
+    
+    // Helper functions
+    function initializeStatusStyles() {
+        // Style the main table status selects
+        $('.status-select').each(function() {
+            const status = $(this).val();
+            const row = $(this).closest('tr');
+            
+            updateStatusStyling($(this), status);
+            applyRowColor(row, status);
+        });
+        
+        // Style the filter dropdown
+        const filterStatus = $('#statusFilter').val();
+        updateStatusStyling($('#statusFilter'), filterStatus);
+    }
+    
+    function updateStatusStyling(selectElement, status) {
+        // Reset Bootstrap classes first
+        selectElement.removeClass(function (index, className) {
+            return (className.match(/(^|\s)bg-\S+/g) || []).join(' ');
+        });
+        selectElement.removeClass('text-white text-dark');
+        
+        // Apply Bootstrap classes based on status
+        const statusClassMap = {
+            'Done': 'bg-primary text-white',
+            'Offset': 'bg-primary text-white',
+            'Revised': 'bg-primary text-white',
+            'Billed': 'bg-warning text-dark',
+            'Cancelled': 'bg-danger text-white'
+        };
+        
+        if (statusClassMap[status]) {
+            selectElement.addClass(statusClassMap[status]);
+        } else {
+            // For "All Statuses" or empty values, use default styling
+            selectElement.addClass('bg-secondary text-white');
+        }
+    }
+    
+    function applyRowColors() {
+        $('#invoiceTableBody tr').each(function() {
+            const status = $(this).find('.status-select').val();
+            if (status) {
+                applyRowColor($(this), status);
+            }
+        });
+    }
+    
+    function applyRowColor(row, status) {
+        // First reset all styling
+        row.removeClass('table-primary table-danger table-warning table-info table-success');
+        
+        // Apply styling based on status
+        if (['Done', 'Offset', 'Revised'].includes(status)) {
+            row.addClass('table-primary');
+        } else if (status === 'Billed') {
+            row.addClass('table-warning');
+        } else if (status === 'Cancelled') {
+            row.addClass('table-danger');
+        }
+    }
 });
 $(document).ready(function () {
     // Trigger to load deleted invoices
@@ -334,52 +465,6 @@ $(document).on('click', '.delete-invoice', function () {
         }
     });
 });
-$(document).ready(function() {
-    // When clicking on the status badge, show the dropdown
-  $('.status-select').on('change', function () {
-    const invoiceId = $(this).data('id');
-    const newStatus = $(this).val();
-    const csrfToken = $("meta[name='csrf-token']").attr("content");
-    const $select = $(this);
-
-    $.ajax({
-        url: '/invoices/' + invoiceId + '/status',
-        type: 'PUT',
-        data: {
-            _token: csrfToken,
-            status: newStatus
-        },
-        success: function (response) {
-            if (response.success) {
-                // Remove all bg-* classes
-                $select.removeClass(function (index, className) {
-                    return (className.match(/(^|\s)bg-\S+/g) || []).join(' ');
-                });
-
-                // Re-apply correct class based on new status
-                const statusClassMap = {
-                    'Done': 'bg-success text-white',
-                    'Offset': 'bg-warning text-dark',
-                    'Revised': 'bg-primary text-white',
-                    'Billed': 'bg-info text-dark',
-                    'Cancelled': 'bg-danger text-white'
-                };
-
-                $select.addClass(statusClassMap[newStatus] || 'bg-secondary text-white');
-            }
-        },
-        error: function (xhr, status, error) {
-            console.error("Error updating status:", error);
-            Swal.fire({
-                icon: 'error',
-                title: 'Oops...',
-                text: 'There was an error updating the invoice status.'
-            });
-        }
-    });
-});
-
-});
 function initInvoiceModalHandlers() {
     $(document).ready(function() {
         console.log("Invoice modal handlers initializing");
@@ -425,6 +510,8 @@ function initInvoiceModalHandlers() {
                 initializeItemCurrencySelect2($(this));
             });
         }
+    });
+}
         
         // Handle adding new rows to the invoice items table
         $('#addRowBtn').click(function() {
@@ -740,7 +827,7 @@ function initInvoiceModalHandlers() {
             });
             calculateTotal();
         });
-    });
+    
 
     // Fetch currencies from REST Countries API
     fetch('https://restcountries.com/v3.1/all')
@@ -856,7 +943,7 @@ function initInvoiceModalHandlers() {
         }
     });
    
-}
+
 
 $(document).on('click', '.edit-btn', function () {
     const invoiceId = $(this).data('id');

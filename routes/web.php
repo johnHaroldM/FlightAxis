@@ -14,6 +14,11 @@ use App\Http\Controllers\TaskController;
 use App\Http\Controllers\UserRoleController;
 use App\Http\Controllers\UserUpdateRoleController;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Mail;
+use App\Mail\UserCredentials;
+use App\Models\User;
+use Illuminate\Support\Facades\Log;
+
 
 Route::get('/', function () {
     return view('auth.login');
@@ -30,7 +35,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-    
+    Route::post('/profile/send-verification-otp', [ProfileController::class, 'sendEmailVerificationOtp'])
+        ->name('profile.send-verification-otp');
+    Route::post('/profile/verify-email-otp', [ProfileController::class, 'verifyEmailWithOtp'])
+        ->name('profile.verify-email-otp');
     // Client Routes
     Route::get('clients/trashed', [ClientController::class, 'trashed'])->name('clients.trashed');
     Route::resource('clients', ClientController::class);
@@ -81,6 +89,15 @@ Route::middleware('admin')->group(function () {
     Route::resource('company-addresses', CompanyAddressController::class);
     Route::get('/users', [UserUpdateRoleController::class, 'index'])->name('users.index');
     Route::patch('/users/{user}/role', [UserUpdateRoleController::class, 'updateRole'])->name('users.update.role');
+    Route::get('/users/create', [UserUpdateRoleController::class, 'create'])->name('users.create');
+    Route::post('/users', [UserUpdateRoleController::class, 'store'])->name('users.store');
+    Route::get('/users/{user}/edit', [UserUpdateRoleController::class, 'edit'])->name('users.edit');
+    Route::put('/users/{user}', [UserUpdateRoleController::class, 'update'])->name('users.update');
+    Route::delete('/users/{user}', [UserUpdateRoleController::class, 'destroy'])->name('users.destroy');
+    
+    // AJAX routes
+    Route::put('/users/{user}/role', [UserUpdateRoleController::class, 'updateRole'])->name('users.update-role');
+    Route::get('/users/generate-password', [UserUpdateRoleController::class, 'generatePassword'])->name('users.generate-password');
     Route::resource('expenses', GeneralExpenseController::class);
 });
 

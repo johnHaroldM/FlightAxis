@@ -7,62 +7,66 @@
     <title>Enhanced User Management</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.10.0/font/bootstrap-icons.min.css" rel="stylesheet">
-    <style>
+<style>
         :root {
-            --primary-color: #4361ee;
-            --primary-light: #edf2ff;
-            --accent-color: #3f37c9;
-            --success-color: #0cce6b;
-            --warning-color: #ff9e00;
-            --danger-color: #ea4c46;
-            --gray-light: #f8f9fa;
-            --gray-dark: #343a40;
+            --primary-color: #2563eb;
+            --primary-light: #eff6ff;
+            --accent-color: #1d4ed8;
+            --success-color: #1e40af;
+            --warning-color: #3b82f6;
+            --danger-color: #1e3a8a;
+            --gray-light: #ffffff;
+            --gray-dark: #1e293b;
         }
         
         body {
-            background-color: #f5f7fa;
+            background-color: #f8fafc;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
         
         .card {
             border: none;
-            border-radius: 12px;
-            box-shadow: 0 8px 24px rgba(149, 157, 165, 0.1);
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
             overflow: hidden;
             transition: all 0.3s;
+            background-color: white;
         }
         
         .card-header {
             background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
             color: white;
-            padding: 1.5rem;
+            padding: 1rem;
             border-bottom: none;
         }
         
         .table {
             margin-bottom: 0;
+            background-color: white;
         }
         
         .table th {
             font-weight: 600;
             text-transform: uppercase;
-            font-size: 0.85rem;
+            font-size: 0.75rem;
             letter-spacing: 0.03em;
             border-top: none;
-            border-bottom: 2px solid #e9ecef;
-            background-color: #f8f9fa;
-            color: #495057;
+            border-bottom: 1px solid #e2e8f0;
+            background-color: #f1f5f9;
+            color: #475569;
+            padding: 0.5rem 0.75rem;
         }
         
         .table td {
             vertical-align: middle;
-            padding: 1rem 0.75rem;
-            border-color: #f1f1f1;
+            padding: 0.75rem;
+            border-color: #e2e8f0;
+            background-color: white;
         }
         
         .user-avatar {
-            width: 40px;
-            height: 40px;
+            width: 32px;
+            height: 32px;
             border-radius: 50%;
             background-color: var(--primary-light);
             display: flex;
@@ -70,12 +74,14 @@
             justify-content: center;
             font-weight: bold;
             color: var(--primary-color);
+            font-size: 0.8rem;
         }
         
         .badge {
-            padding: 0.5em 1em;
+            padding: 0.25em 0.75em;
             font-weight: 500;
-            border-radius: 30px;
+            border-radius: 20px;
+            font-size: 0.75rem;
         }
         
         .badge-admin {
@@ -84,34 +90,35 @@
         }
         
         .badge-editor {
-            background-color: var(--success-color);
+            background-color: #1d4ed8;
             color: white;
         }
         
         .badge-user {
-            background-color: var(--warning-color);
+            background-color: #3b82f6;
             color: white;
         }
         
         .badge-guest {
-            background-color: #6c757d;
+            background-color: #64748b;
             color: white;
         }
         
         .btn-edit {
-            border-radius: 8px;
-            padding: 0.375rem 1rem;
+            border-radius: 6px;
+            padding: 0.25rem 0.75rem;
             transition: all 0.2s;
             background: transparent;
             border: 1px solid var(--primary-color);
             color: var(--primary-color);
+            font-size: 0.8rem;
         }
         
         .btn-edit:hover {
             background-color: var(--primary-color);
             color: white;
             transform: translateY(-2px);
-            box-shadow: 0 4px 8px rgba(67, 97, 238, 0.15);
+            box-shadow: 0 4px 8px rgba(37, 99, 235, 0.15);
         }
         
         .search-container {
@@ -119,54 +126,63 @@
         }
         
         .search-input {
-            border-radius: 50px;
-            padding-left: 40px;
+            border-radius: 25px;
+            padding: 0.5rem 0.75rem 0.5rem 35px;
             background-color: white;
-            border: 1px solid #e0e0e0;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 1px 3px rgba(37, 99, 235, 0.05);
             transition: all 0.3s;
+            font-size: 0.9rem;
         }
         
         .search-input:focus {
-            box-shadow: 0 0 0 0.25rem rgba(67, 97, 238, 0.25);
+            box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.25);
             border-color: var(--primary-color);
         }
         
         .search-icon {
             position: absolute;
-            left: 14px;
-            top: 10px;
-            color: #adb5bd;
+            left: 12px;
+            top: 8px;
+            color: #94a3b8;
+            font-size: 0.9rem;
         }
         
         .search-btn {
-            border-radius: 50px;
-            padding: 0.375rem 1.5rem;
+            border-radius: 25px;
+            padding: 0.5rem 1rem;
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+            font-size: 0.9rem;
         }
         
         .modal-content {
-            border-radius: 12px;
+            border-radius: 8px;
             overflow: hidden;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.1);
             border: none;
+            background-color: white;
         }
         
         .modal-header {
             background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
             color: white;
             border-bottom: none;
-            padding: 1.5rem;
+            padding: 1rem;
         }
         
         .modal-footer {
             border-top: none;
-            padding: 1.5rem;
+            padding: 1rem;
+            background-color: white;
         }
         
         .form-select, .form-control {
-            border-radius: 8px;
-            padding: 0.75rem 1rem;
-            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            padding: 0.5rem 0.75rem;
+            border: 1px solid #cbd5e1;
+            background-color: white;
+            font-size: 0.9rem;
         }
         
         .pagination {
@@ -174,10 +190,12 @@
         }
         
         .page-link {
-            border-radius: 8px;
+            border-radius: 6px;
             color: var(--primary-color);
-            border: 1px solid #e0e0e0;
-            padding: 0.5rem 0.75rem;
+            border: 1px solid #cbd5e1;
+            padding: 0.375rem 0.5rem;
+            background-color: white;
+            font-size: 0.85rem;
         }
         
         .page-item.active .page-link {
@@ -186,22 +204,24 @@
         }
         
         .alert {
-            border-radius: 8px;
+            border-radius: 6px;
             border: none;
+            padding: 0.75rem 1rem;
+            font-size: 0.9rem;
         }
         
         .alert-success {
-            background-color: rgba(12, 206, 107, 0.1);
+            background-color: rgba(30, 64, 175, 0.1);
             color: var(--success-color);
         }
         
         .alert-danger {
-            background-color: rgba(234, 76, 70, 0.1);
+            background-color: rgba(30, 58, 138, 0.1);
             color: var(--danger-color);
         }
         
         .alert-info {
-            background-color: rgba(67, 97, 238, 0.1);
+            background-color: rgba(37, 99, 235, 0.1);
             color: var(--primary-color);
         }
         
@@ -216,6 +236,7 @@
         
         .user-row {
             transition: all 0.2s;
+            background-color: white;
         }
         
         .user-row:hover {
@@ -224,43 +245,46 @@
         }
         
         .stats-card {
-            border-radius: 12px;
-            padding: 1.5rem;
+            border-radius: 8px;
+            padding: 1rem;
             background: white;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.05);
             transition: all 0.3s;
             text-align: center;
-            margin-bottom: 1.5rem;
+            margin-bottom: 1rem;
+            border: 1px solid #e2e8f0;
         }
         
         .stats-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+            transform: translateY(-3px);
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.1);
         }
         
         .stats-icon {
-            width: 50px;
-            height: 50px;
-            margin: 0 auto 1rem;
+            width: 40px;
+            height: 40px;
+            margin: 0 auto 0.75rem;
             display: flex;
             align-items: center;
             justify-content: center;
-            border-radius: 12px;
-            font-size: 1.5rem;
+            border-radius: 8px;
+            font-size: 1.2rem;
+            background-color: var(--primary-light);
+            color: var(--primary-color);
         }
         
         .stats-title {
-            font-size: 0.85rem;
+            font-size: 0.75rem;
             text-transform: uppercase;
             letter-spacing: 0.03em;
-            color: #6c757d;
-            margin-bottom: 0.5rem;
+            color: #64748b;
+            margin-bottom: 0.25rem;
         }
         
         .stats-value {
-            font-size: 1.75rem;
+            font-size: 1.5rem;
             font-weight: 700;
-            color: var(--gray-dark);
+            color: var(--primary-color);
             margin-bottom: 0;
         }
     </style>
@@ -312,28 +336,42 @@
             <div class="row justify-content-center">
                 <div class="col-md-12">
                     <div class="card">
-                        <div class="card-header">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <h2 class="mb-0 text-white"><i class="bi bi-people me-2"></i>{{ __('User Management') }}</h2>
-                                    <p class="text-white-50 mb-0">Manage system users and their access permissions</p>
-                                </div>
-                                <form class="d-flex" action="{{ route('users.index') }}" method="GET">
-                                    <div class="search-container">
-                                        <i class="bi bi-search search-icon"></i>
-                                        <input type="text" name="search" class="form-control search-input" placeholder="Search users..." value="{{ $search ?? '' }}">
-                                    </div>
-                                    <button class="btn btn-light ms-2 search-btn" type="submit">
-                                        Search
-                                    </button>
-                                    @if(isset($search) && $search)
-                                        <a href="{{ route('users.index') }}" class="btn btn-outline-light ms-2 search-btn">
-                                            Clear
-                                        </a>
-                                    @endif
-                                </form>
-                            </div>
-                        </div>
+                       <div class="card-header">
+    <div class="d-flex justify-content-between align-items-center flex-wrap">
+        <!-- Title & Description -->
+        <div class="mb-2">
+            <h2 class="mb-0 text-white">
+                <i class="bi bi-people me-2"></i>{{ __('User Management') }}
+            </h2>
+            <p class="text-white-50 mb-0">Manage system users and their access permissions</p>
+        </div>
+
+        <!-- Add User Button & Search Bar -->
+        <div class="d-flex align-items-center mb-2">
+            <!-- Add New User Button -->
+            <a href="{{ route('users.create') }}" class="btn btn-primary me-3">
+                <i class="fas fa-plus"></i> Add New User
+            </a>
+
+            <!-- Search Form -->
+            <form class="d-flex" action="{{ route('users.index') }}" method="GET">
+                <div class="position-relative">
+                    <i class="bi bi-search position-absolute" style="left: 10px; top: 50%; transform: translateY(-50%);"></i>
+                    <input type="text"
+                           name="search"
+                           class="form-control ps-5"
+                           placeholder="Search users..."
+                           value="{{ $search ?? '' }}">
+                </div>
+                <button class="btn btn-light ms-2" type="submit">Search</button>
+                @if(isset($search) && $search)
+                    <a href="{{ route('users.index') }}" class="btn btn-outline-light ms-2">Clear</a>
+                @endif
+            </form>
+        </div>
+    </div>
+</div>
+
 
                         <div class="card-body p-0">
                             <!-- Status Message -->

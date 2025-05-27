@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -19,8 +18,10 @@ class User extends Authenticatable
      */
     protected $fillable = [
         'name',
+        'username', // Added username
         'email',
         'password',
+         'role_id', // Added role_id for mass assignment
     ];
 
     /**
@@ -45,10 +46,12 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+
     public function invoices()
     {
         return $this->hasMany(Invoice::class, 'user_id');
     }
+
     public function role()
     {
         return $this->belongsTo(Role::class);
@@ -57,11 +60,10 @@ class User extends Authenticatable
     public function permissions()
     {
         return $this->role ? $this->role->permissions() : collect();
-    }public function hasPermission($perm)
+    }
+
+    public function hasPermission($perm)
     {
         return $this->role && $this->role->permissions->contains('name', $perm);
     }
-// In your User model (or whatever model you're calling it on)
-
-    
 }

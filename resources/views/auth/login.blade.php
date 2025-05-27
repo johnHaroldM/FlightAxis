@@ -4,18 +4,20 @@
             {{ session('status') }}
         </div>
     @endif
- <div class="text-center">
-    <img src="{{ asset('img/FlightAxis11.png') }}" alt="Logo" class="mb-3" style="height: 175px; width: auto;">
-</div>
+    
+    <div class="text-center">
+        <img src="{{ asset('img/FlightAxis11.png') }}" alt="Logo" class="mb-3" style="height: 175px; width: auto;">
+    </div>
+    
     <h4 class="mb-4 text-center">{{ __('') }}</h4>
 
     <form method="POST" action="{{ route('login') }}">
         @csrf
 
         <div class="mb-3">
-            <label for="email" class="form-label">{{ __('Email') }}</label>
-            <input type="email" class="form-control rounded-pill px-4 py-2" id="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username">
-            @error('email')
+            <label for="login" class="form-label">{{ __('Email or Username') }}</label>
+            <input type="text" class="form-control rounded-pill px-4 py-2" id="login" name="login" value="{{ old('login') }}" required autofocus autocomplete="username">
+            @error('login')
                 <div class="text-danger mt-1 small">{{ $message }}</div>
             @enderror
         </div>

@@ -191,6 +191,30 @@ $(document).ready(function () {
         $('.invalid-feedback').html('').hide();
     }
 });
+$(document).on('change', '.expenses-input', function () {
+    const invoiceId = $(this).data('id');
+    const newExpenses = $(this).val();
+
+    $.ajax({
+        url: `/invoices/${invoiceId}/expenses`, // route must match backend
+        method: 'POST',
+        data: {
+            expenses: newExpenses,
+            _token: $('meta[name="csrf-token"]').attr('content')
+        },
+        success: function (response) {
+            if (response.success) {
+                alert('Expenses updated successfully.');
+            } else {
+                alert('Failed to update expenses.');
+            }
+        },
+        error: function () {
+            alert('Something went wrong.');
+        }
+    });
+});
+
 $(document).ready(function () {
     // Initialize status styling on page load
     initializeStatusStyles();
@@ -1578,7 +1602,45 @@ $(document).ready(function() {
 window.addEventListener('submit', function(e) {
     console.log('🔥 SOMETHING submitted the form!');
 });
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.gross-month-select').forEach(select => {
+        select.addEventListener('change', function () {
+            const invoiceId = this.getAttribute('data-id');
+            const selectedMonth = this.value;
 
+            Swal.fire({
+                title: 'Updating...',
+                text: 'Please wait while we update the gross month.',
+                didOpen: () => {
+                    Swal.showLoading();
+                },
+                allowOutsideClick: false
+            });
+
+            fetch(`/invoices/${invoiceId}/update-gross-month`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
+                body: JSON.stringify({ gross_month: selectedMonth })
+            })
+            .then(res => res.json())
+            .then(data => {
+                Swal.close();
+                if (data.success) {
+                    Swal.fire('Success', data.message, 'success');
+                } else {
+                    Swal.fire('Error', data.message || 'Failed to update.', 'error');
+                }
+            })
+            .catch(err => {
+                Swal.close();
+                Swal.fire('Error', 'Something went wrong.', 'error');
+            });
+        });
+    });
+});
 /* Add this to your JS file or in a script tag
 $(document).ready(function() {
     // Event listener for the view invoice button

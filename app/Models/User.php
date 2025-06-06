@@ -53,17 +53,24 @@ class User extends Authenticatable
     }
 
     public function role()
-    {
-        return $this->belongsTo(Role::class);
-    }
+{
+    return $this->belongsTo(Role::class);
+}
 
-    public function permissions()
-    {
-        return $this->role ? $this->role->permissions() : collect();
-    }
+public function permissions()
+{
+    return $this->role ? $this->role->permissions : collect();
+}
 
-    public function hasPermission($perm)
-    {
-        return $this->role && $this->role->permissions->contains('name', $perm);
-    }
+public function hasPermission($perm)
+{
+    return $this->permissions()->contains('name', $perm);
+}
+
+public function isAdmin()
+{
+    return $this->role && $this->role->name === 'admin';
+}
+
+
 }

@@ -20,12 +20,11 @@ class DashboardController extends Controller
      *
      * @param Request $request
      * @return \Illuminate\Http\JsonResponse
-     */
-    public function getRevenueData(Request $request)
+     */public function getRevenueData(Request $request)
 {
     $year = $request->input('year', Carbon::now()->year);
     $timeframe = $request->input('timeframe', 'year');
-    $userId = Auth::id();
+    $user = Auth::user();
 
     // Determine which months to include based on timeframe
     $months = match ($timeframe) {
@@ -54,35 +53,49 @@ class DashboardController extends Controller
         $invoicesByMonth[$month] = [];
     }
     
-    // Get individual invoices with proper user filtering
-    $invoiceQuery = Invoice::where('status', 'done')
-                          ->where('user_id', $userId); // Add user filtering
+    // Get individual invoices with conditional user filtering
+    $invoiceQuery = Invoice::where('status', 'done');
+    
+    // Apply user filter only if user is not admin
+    if (!$user->isAdmin()) {
+        $invoiceQuery->where('user_id', $user->id);
+    }
     
     // Add timeframe filters for invoices
     if ($timeframe === 'month') {
-        $invoiceQuery->whereMonth('date_issued', Carbon::now()->month);
+        $invoiceQuery->where('gross_month', Carbon::now()->format('F'));
     } elseif ($timeframe === 'quarter') {
         $currentQuarter = ceil(Carbon::now()->month / 3);
-        $invoiceQuery->whereRaw('QUARTER(date_issued) = ?', [$currentQuarter]);
+        $quarterMonths = [
+            1 => ['January', 'February', 'March'],
+            2 => ['April', 'May', 'June'], 
+            3 => ['July', 'August', 'September'],
+            4 => ['October', 'November', 'December']
+        ];
+        $invoiceQuery->whereIn('gross_month', $quarterMonths[$currentQuarter]);
+    } else {
+        // For year timeframe, we'll filter after getting the data since we're organizing by month anyway
     }
     
-    // Add year filter for invoices
-    $invoiceQuery->whereYear('date_issued', $year);
-    
     // Get individual invoice records with all needed fields
-    $invoices = $invoiceQuery->select('id', 'date_issued', 'amount', 'expenses', 'currency')
+    $invoices = $invoiceQuery->select('id', 'gross_month', 'amount', 'expenses', 'currency')
         ->get();
         
     // Organize invoices by month for accurate processing
     foreach ($invoices as $invoice) {
-        $invoiceMonth = Carbon::parse($invoice->date_issued)->format('F');
+        $invoiceMonth = $invoice->gross_month;
         if (in_array($invoiceMonth, $months)) {
             $invoicesByMonth[$invoiceMonth][] = $invoice;
         }
     }
 
-    // Base query for general expenses
-    $expenseQuery = GeneralExpenses::where('user_id', $userId);
+    // Base query for general expenses with conditional user filtering
+    $expenseQuery = GeneralExpenses::query();
+    
+    // Apply user filter only if user is not admin
+    if (!$user->isAdmin()) {
+        $expenseQuery->where('user_id', $user->id);
+    }
     
     // Add timeframe filters for general expenses
     if ($timeframe === 'month') {
@@ -213,75 +226,79 @@ class DashboardController extends Controller
      * @param string $month
      * @return \Illuminate\Http\Response
      */
-    public function showInvoicesByMonth(Request $request, $month)
-    {
-        // Sanitize input to ensure it's a valid month
-        $formattedMonth = ucfirst(strtolower($month));
+ public function showInvoicesByMonth(Request $request, $month)
+{
+    // Sanitize input to ensure it's a valid month
+    $formattedMonth = ucfirst(strtolower($month));
+
+    // Check if the month is valid
+    $validMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     
-        // Check if the month is valid
-        $validMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-        
-        if (!in_array($formattedMonth, $validMonths)) {
-            return redirect()->route('dashboard')->with('error', 'Invalid month specified.');
-        }
-    
-        // Get current year (or you could pass year as a parameter from the dashboard)
-        $year = $request->input('year', date('Y'));
-        
-        // Get authenticated user's ID
-        $userId = Auth::id();
-    
-        // Find month number from name
-        $monthNumber = array_search($formattedMonth, $validMonths) + 1;
-    
-        // Initialize currency conversion service
-        $currencyService = new CurrencyConversionService();
-    
-        // Fetch invoices based on date_issued with 'done' status to match dashboard calculations
-        $baseInvoices = Invoice::whereMonth('date_issued', $monthNumber)
-            ->whereYear('date_issued', $year)
-            ->where('status', 'done') // Only include 'done' status invoices
-            ->where('user_id', $userId) // Add user filtering
-            ->whereNotNull('invoice_no')
-            ->where('invoice_no', '!=', '') // Avoid empty strings
-            ->get();
-    
-        // Check if invoices exist, otherwise, display a message
-        if ($baseInvoices->isEmpty()) {
-            return redirect()->route('dashboard')->with('info', 'No invoices found for the selected month.');
-        }
-    
-        // Process each invoice with currency conversion (converting to PHP)
-        $invoices = collect();
-        foreach ($baseInvoices as $invoice) {
-            $revenue = (float) $invoice->amount;
-            $expenses = (float) $invoice->expenses;
-            $currency = $invoice->currency;
-            
-            try {
-                // If currency is not PHP (Philippine Peso), convert it
-                if ($currency !== 'USD') {
-                    $convertedRevenue = $currencyService->convert($revenue, $currency, 'USD');
-                 
-                    
-                    // Debug print
-                    Log::info("Invoice {$invoice->id} - Converted Revenue: {$convertedRevenue['converted_amount']}");
-                    
-                    // Update invoice amounts with converted values
-                    $invoice->amount = round($convertedRevenue['converted_amount'], 2);
-                    $invoice->expenses = round($convertedExpenses['converted_amount'], 2);
-                }
-                // If already PHP, no conversion needed
-            } catch (\Exception $e) {
-                Log::error("Currency conversion error for invoice {$invoice->id}: " . $e->getMessage());
-                // Keep original values if conversion fails
-            }
-            
-            $invoices->push($invoice);
-        }
-    
-        return view('dashboard.monthlyreports', compact('invoices', 'month', 'year'));
+    if (!in_array($formattedMonth, $validMonths)) {
+        return redirect()->route('dashboard')->with('error', 'Invalid month specified.');
     }
+
+    // Get current year (or you could pass year as a parameter from the dashboard)
+    $year = $request->input('year', date('Y'));
+    
+    // Get authenticated user
+    $user = Auth::user();
+
+    // Find month number from name
+    $monthNumber = array_search($formattedMonth, $validMonths) + 1;
+
+    // Initialize currency conversion service
+    $currencyService = new CurrencyConversionService();
+
+    // Build query for invoices based on gross_month with 'done' status
+    $query = Invoice::where('gross_month', $formattedMonth)
+        ->where('status', 'done') // Only include 'done' status invoices
+        ->whereNotNull('invoice_no')
+        ->where('invoice_no', '!=', ''); // Avoid empty strings
+
+    // Apply user filter only if user is not admin
+    if (!$user->isAdmin()) {
+        $query->where('user_id', $user->id);
+    }
+
+    $baseInvoices = $query->get();
+
+    // Check if invoices exist, otherwise, display a message
+    if ($baseInvoices->isEmpty()) {
+        return redirect()->route('dashboard')->with('info', 'No invoices found for the selected month.');
+    }
+
+    // Process each invoice with currency conversion (converting to USD)
+    $invoices = collect();
+    foreach ($baseInvoices as $invoice) {
+        $revenue = (float) $invoice->amount;
+        $expenses = (float) $invoice->expenses;
+        $currency = $invoice->currency;
+        
+        try {
+            // If currency is not USD, convert it
+            if ($currency !== 'USD') {
+                $convertedRevenue = $currencyService->convert($revenue, $currency, 'USD');
+                $convertedExpenses = $currencyService->convert($expenses, $currency, 'USD');
+                
+                // Debug print
+                Log::info("Invoice {$invoice->id} - Converted Revenue: {$convertedRevenue['converted_amount']}");
+                
+                // Update invoice amounts with converted values
+                $invoice->amount = round($convertedRevenue['converted_amount'], 2);
+                $invoice->expenses = round($convertedExpenses['converted_amount'], 2);
+            }
+            // If already USD, no conversion needed
+        } catch (\Exception $e) {
+            Log::error("Currency conversion error for invoice {$invoice->id}: " . $e->getMessage());
+            // Keep original values if conversion fails
+        }
+        
+        $invoices->push($invoice);
+    }
+
+    return view('dashboard.monthlyreports', compact('invoices', 'month', 'year'));
+}
     /**
      * Get overdue invoices data
      *

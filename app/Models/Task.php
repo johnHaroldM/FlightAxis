@@ -15,8 +15,14 @@ class Task extends Model
         'status',
         'assigned_to',
         'created_by',
+        'due_date',
+        'priority'
     ];
-
+  protected $casts = [
+        'due_date' => 'date',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
+    ];
     /**
      * Get the invoices associated with the task.
      */
@@ -40,5 +46,19 @@ class Task extends Model
     public function assignee()
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+       public function scopeAvailable($query)
+    {
+        return $query->whereNull('assigned_to')->where('status', 'Pending');
+    }
+        public function scopeAssignedTo($query, $userId)
+    {
+        return $query->where('assigned_to', $userId);
+    }
+  public function getIsOverdueAttribute()
+    {
+        return $this->due_date && 
+               $this->due_date->isPast() && 
+               $this->status !== 'Completed';
     }
 }

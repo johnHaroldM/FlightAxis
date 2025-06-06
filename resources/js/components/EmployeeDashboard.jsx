@@ -1,9 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { BellRing, CheckCircle, Clock, Filter, ArrowRight, ChevronRight, Calendar, RefreshCw, FileText, AlertCircle, CheckSquare, PlusCircle } from 'lucide-react';
+import {
+  BellRing,
+  CheckCircle,
+  Clock,
+  ArrowRight,
+  ChevronRight,
+  Calendar,
+  RefreshCw,
+  FileText,
+  AlertCircle,
+  CheckSquare,
+  PlusCircle,
+  User,
+  Eye,
+  Edit,
+  Trash2
+} from 'lucide-react';
 
 export default function EmployeeDashboard() {
-  // State for employee dashboard data
   const [myTasks, setMyTasks] = useState([]);
+  const [availableTasks, setAvailableTasks] = useState([]);
   const [taskMetrics, setTaskMetrics] = useState({
     completed: 0,
     inProgress: 0,
@@ -13,450 +29,603 @@ export default function EmployeeDashboard() {
   const [myInvoices, setMyInvoices] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [recentActivity, setRecentActivity] = useState([]);
-  const [notifications, setNotifications] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [filterStatus, setFilterStatus] = useState('all');
   const [showToastMessage, setShowToastMessage] = useState('');
+  const [activeTab, setActiveTab] = useState('my-tasks');
+  const [error, setError] = useState('');
+const [userPermissions, setUserPermissions] = useState({
+  isAdmin: false,
+  role: '',
+  permissions: []
+});
 
-  // Update time every second
+  // Helper to ensure arrays
+  const safeArray = (data) => Array.isArray(data) ? data : [];
+
+  // Update time every minute
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentTime(new Date());
-    }, 1000);
-
+    }, 60000);
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch employee dashboard data
-  useEffect(() => {
-    fetchDashboardData();
+  // API helper
+  const apiCall = async (url, options = {}) => {
+    const token = localStorage.getItem('auth_token') || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
     
-    // Set up a periodic refresh every 5 minutes
-    const refreshInterval = setInterval(() => {
-      fetchDashboardData();
-    }, 300000); // 5 minutes
+    const response = await fetch(url, {
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        ...(token && { 'Authorization': `Bearer ${token}` }),
+        ...(token && { 'X-CSRF-TOKEN': token }),
+      },
+      ...options
+    });
     
-    return () => clearInterval(refreshInterval);
-  }, [filterStatus]);
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    
+    return await response.json();
+  };
 
+  // Fetch dashboard data
   const fetchDashboardData = async () => {
     setIsLoading(true);
+    setError('');
+    
     try {
-      // Simulate API call with timeout
-      setTimeout(() => {
-        // Mock data for employee dashboard
-        const mockTasks = [
-          { id: 'TSK-1234', title: 'Review invoice draft for ABC Corp', status: 'in-progress', dueDate: '2025-04-24', priority: 'high' },
-          { id: 'TSK-1235', title: 'Update client information for XYZ Ltd', status: 'pending', dueDate: '2025-04-23', priority: 'medium' },
-          { id: 'TSK-1236', title: 'Prepare invoice for Tech Solutions Inc', status: 'in-progress', dueDate: '2025-04-25', priority: 'high' },
-          { id: 'TSK-1237', title: 'Submit expense report', status: 'completed', dueDate: '2025-04-20', priority: 'low' },
-          { id: 'TSK-1238', title: 'Schedule client call with Johnson Inc', status: 'pending', dueDate: '2025-04-26', priority: 'medium' }
-        ];
-        
-        const mockInvoices = [
-          { id: 'INV-4321', client: 'ABC Corp', status: 'revise', dueDate: '2025-04-24', assignedDate: '2025-04-21' },
-          { id: 'INV-4322', client: 'XYZ Ltd', status: 'pending', dueDate: '2025-04-26', assignedDate: '2025-04-22' },
-          { id: 'INV-4323', client: 'Tech Solutions Inc', status: 'draft', dueDate: '2025-04-25', assignedDate: '2025-04-20' }
-        ];
-        
-        const mockAnnouncements = [
-          { id: 1, title: 'New Invoice Template Available', date: '2025-04-21', content: 'Please use the new invoice template for all clients starting this week.' },
-          { id: 2, title: 'Team Meeting', date: '2025-04-23', content: 'Reminder: Team meeting this Wednesday at 10:00 AM.' }
-        ];
-        
-        const mockActivity = [
-          { id: 1, type: 'invoice', action: 'assigned', item: 'INV-4321', time: '1 hour ago' },
-          { id: 2, type: 'task', action: 'completed', item: 'TSK-1230', time: '3 hours ago' },
-          { id: 3, type: 'comment', action: 'received', item: 'INV-4310', time: '5 hours ago' }
-        ];
-        
-        // Filter tasks based on selected status
-        const filteredTasks = filterStatus === 'all' 
-          ? mockTasks 
-          : mockTasks.filter(task => task.status === filterStatus);
-        
-        // Set state with mock data
-        setMyTasks(filteredTasks);
-        setMyInvoices(mockInvoices);
-        setAnnouncements(mockAnnouncements);
-        setRecentActivity(mockActivity);
-        
-        // Update task metrics
-        setTaskMetrics({
-          completed: mockTasks.filter(task => task.status === 'completed').length,
-          inProgress: mockTasks.filter(task => task.status === 'in-progress').length,
-          upcoming: mockTasks.filter(task => task.status === 'pending').length,
-          overdue: mockTasks.filter(task => new Date(task.dueDate) < new Date() && task.status !== 'completed').length
-        });
-        
-        setIsLoading(false);
-      }, 800);
+      const [myTasksData, availableTasksData, invoicesData, announcementsData, activityData] = await Promise.all([
+        apiCall('/employee/my-tasks'),
+        apiCall('/tasks'),
+        apiCall('/employee/my-invoices'),
+        apiCall('/announcements'),
+        apiCall('/employee/recent-activity')
+      ]);
+
+      const tasks = safeArray(myTasksData?.data);
+      setMyTasks(tasks);
+      setAvailableTasks(safeArray(availableTasksData?.data));
+      setMyInvoices(safeArray(invoicesData?.data));
+      setAnnouncements(safeArray(announcementsData?.data));
+      setRecentActivity(safeArray(activityData?.data));
+
+      // Calculate metrics
+      setTaskMetrics({
+        completed: tasks.filter(task => task.status === 'Completed').length,
+        inProgress: tasks.filter(task => task.status === 'In Progress').length,
+        upcoming: tasks.filter(task => task.status === 'Pending').length,
+        overdue: tasks.filter(task => {
+          const dueDate = new Date(task.due_date);
+          return dueDate < new Date() && task.status !== 'Completed';
+        }).length
+      });
+
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
+      setError('Failed to load dashboard data. Please try again.');
+    } finally {
       setIsLoading(false);
     }
   };
 
-  const refreshData = () => {
+  useEffect(() => {
     fetchDashboardData();
-  };
-
-  const handleStatusFilter = (status) => {
-    setFilterStatus(status);
-  };
+  }, []);
 
   const showToast = (message) => {
     setShowToastMessage(message);
     setTimeout(() => setShowToastMessage(''), 3000);
   };
-  
-  // Task priority badges
-  const priorityBadges = {
-    'high': 'bg-danger',
-    'medium': 'bg-warning',
-    'low': 'bg-info'
+
+  const takeTask = async (taskId) => {
+    try {
+      setIsLoading(true);
+      const response = await apiCall(`/tasks/${taskId}/take`, { method: 'POST' });
+      
+      if (response.success) {
+        showToast('Task assigned successfully!');
+        await fetchDashboardData();
+        setActiveTab('my-tasks');
+      } else {
+        showToast(response.message || 'Failed to take task');
+      }
+    } catch (error) {
+      console.error('Error taking task:', error);
+      showToast('Error taking task. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
-  
-  // Task status badges
+
+  const updateTaskStatus = async (taskId, newStatus) => {
+    try {
+      setIsLoading(true);
+      const response = await apiCall(`/tasks/${taskId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: newStatus })
+      });
+
+      if (response.success) {
+        showToast(`Task status updated to ${newStatus}`);
+        await fetchDashboardData();
+      } else {
+        showToast(response.message || 'Failed to update task');
+      }
+    } catch (error) {
+      console.error('Error updating task:', error);
+      showToast('Error updating task. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const formatDate = (dateString) => {
+    if (!dateString) return 'No date';
+    return new Date(dateString).toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric',
+      year: 'numeric'
+    });
+  };
+
+  const getFilteredTasks = () => {
+    if (filterStatus === 'all') return myTasks;
+    return myTasks.filter(task => {
+      const taskStatus = task.status?.toLowerCase().replace(' ', '-');
+      return taskStatus === filterStatus.toLowerCase();
+    });
+  };
+
   const statusBadges = {
-    'completed': 'bg-success',
-    'in-progress': 'bg-primary',
-    'pending': 'bg-secondary',
-    'overdue': 'bg-danger'
+    'Completed': 'bg-success',
+    'In Progress': 'bg-primary',
+    'Pending': 'bg-secondary',
+    'Cancelled': 'bg-dark'
   };
-  
-  // Invoice status badges
+
+  const priorityBadges = {
+    'High': 'bg-danger',
+    'Medium': 'bg-warning',
+    'Low': 'bg-info'
+  };
+
   const invoiceStatusBadges = {
     'revise': 'bg-warning',
     'pending': 'bg-info',
     'draft': 'bg-secondary',
     'approved': 'bg-success'
   };
+const viewTask = (taskId) => {
+  // Navigate to task details page or open modal
+  // Example: navigate(`/tasks/${taskId}`);
+  console.log('Viewing task:', taskId);
+};
 
-  // Helper function to format dates
-  const formatDate = (dateString) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { 
-      month: 'short', 
-      day: 'numeric'
-    });
+const editTask = (taskId) => {
+  // Navigate to edit page or open edit modal
+  // Example: navigate(`/tasks/${taskId}/edit`);
+  console.log('Editing task:', taskId);
+};
+
+const deleteTask = (taskId) => {
+  if (window.confirm('Are you sure you want to delete this task?')) {
+    // Call your delete API
+    // Example: await deleteTaskAPI(taskId);
+    console.log('Deleting task:', taskId);
+  }
+};
+
+useEffect(() => {
+  const fetchUserPermissions = async () => {
+    try {
+      const response = await fetch('/user/permissions');
+      const data = await response.json();
+      setUserPermissions(data);
+    } catch (error) {
+      console.error('Failed to fetch user permissions:', error);
+    }
   };
   
-  // Format status for display
-  const formatStatus = (status) => {
-    return status.split('-').map(word => 
-      word.charAt(0).toUpperCase() + word.slice(1)
-    ).join(' ');
-  };
+  fetchUserPermissions();
+}, []);
 
-  // Section header with navigation
-  const SectionHeader = ({ title, actionText, onAction }) => (
-    <div className="d-flex justify-content-between align-items-center mb-3">
-      <h5 className="card-title mb-0">{title}</h5>
-      {actionText && (
-        <button 
-          className="btn btn-outline-primary btn-sm d-flex align-items-center" 
-          onClick={onAction}
-        >
-          {actionText} <ChevronRight size={16} className="ms-1" />
-        </button>
-      )}
-    </div>
-  );
 
   return (
-    <div className="d-flex flex-column min-vh-100 bg-light">
-      {/* Main Content */}
-      <main className="container py-4 flex-grow-1">
-        {/* Loading Indicator */}
-        {isLoading && (
-          <div className="position-fixed top-0 start-0 w-100 h-100 d-flex justify-content-center align-items-center" style={{backgroundColor: 'rgba(255,255,255,0.7)', zIndex: 1040}}>
-            <div className="spinner-border text-primary" role="status">
-              <span className="visually-hidden">Loading...</span>
-            </div>
+    <div className="min-vh-100 bg-light">
+      {/* Loading Indicator */}
+      {isLoading && (
+        <div className="position-fixed top-0 start-0 w-100 h-100 d-flex justify-content-center align-items-center" style={{backgroundColor: 'rgba(255,255,255,0.8)', zIndex: 1040}}>
+          <div className="spinner-border text-primary" role="status">
+            <span className="visually-hidden">Loading...</span>
           </div>
-        )}
-        
-        {/* Toast Notification */}
-        {showToastMessage && (
-          <div className="position-fixed top-0 end-0 p-3" style={{zIndex: 1050}}>
-            <div className="toast show bg-primary text-white" role="alert" aria-live="assertive" aria-atomic="true">
-              <div className="toast-body">
-                {showToastMessage}
-              </div>
-            </div>
-          </div>
-        )}
-        
-        {/* Dashboard Header */}
-        <div className="d-flex justify-content-between align-items-center mb-4">
-          <div>
-            <h2>My Dashboard</h2>
-            <p className="text-muted small mb-0">
-              {currentTime.toLocaleDateString('en-US', { 
-                weekday: 'long', 
-                month: 'long', 
-                day: 'numeric', 
-                year: 'numeric'
-              })}
-            </p>
-          </div>
-          <button 
-            className="btn btn-outline-primary d-flex align-items-center" 
-            onClick={refreshData} 
-            disabled={isLoading}
-          >
-            <RefreshCw size={16} className={`me-1 ${isLoading ? 'animate__animated animate__spin' : ''}`} />
-            Refresh
-          </button>
         </div>
+      )}
+      
+      {/* Toast Notification */}
+      {showToastMessage && (
+        <div className="position-fixed top-0 end-0 p-3" style={{zIndex: 1050}}>
+          <div className="toast show bg-primary text-white" role="alert">
+            <div className="toast-body">{showToastMessage}</div>
+          </div>
+        </div>
+      )}
+
+      <main className="container py-4">
+        {/* Error Alert */}
+        {error && (
+          <div className="alert alert-danger alert-dismissible fade show" role="alert">
+            {error}
+            <button type="button" className="btn-close" onClick={() => setError('')}></button>
+          </div>
+        )}
+        
+       {/* Dashboard Header */}
+<div className="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h2>{userPermissions.isAdmin ? 'Task Management' : 'Task Dashboard'}</h2>
+    <p className="text-muted mb-0">
+      {currentTime.toLocaleDateString('en-US', { 
+        weekday: 'long', 
+        month: 'long', 
+        day: 'numeric', 
+        year: 'numeric'
+      })}
+    </p>
+  </div>
+
+  <div className="d-flex gap-2 align-items-center">
+    {userPermissions.isAdmin && (
+      <a href="/tasks/create" className="btn btn-success d-flex align-items-center">
+        <PlusCircle size={16} className="me-1" />
+        Add Task
+      </a>
+    )}
+
+    <button 
+      className="btn btn-outline-primary d-flex align-items-center" 
+      onClick={fetchDashboardData} 
+      disabled={isLoading}
+    >
+      <RefreshCw size={16} className={`me-1 ${isLoading ? 'spin' : ''}`} />
+      Refresh
+    </button>
+  </div>
+</div>
+
         
         {/* Task Summary Cards */}
-        <div className="row g-4 mb-4">
+        <div className="row g-3 mb-4">
           <div className="col-md-6 col-lg-3">
-            <div className="card shadow-sm h-100 border-start border-primary border-4">
+            <div className="card border-start border-primary border-4">
               <div className="card-body">
                 <div className="d-flex justify-content-between align-items-start">
                   <div>
-                    <p className="text-muted small mb-1">In Progress</p>
-                    <p className="display-6 fw-bold text-dark mb-0">
-                      {taskMetrics.inProgress}
-                    </p>
+                    <p className="text-muted mb-1">In Progress</p>
+                    <h3 className="mb-0">{taskMetrics.inProgress}</h3>
                   </div>
-                  <div className="bg-primary bg-opacity-10 p-2 rounded-circle">
-                    <Clock size={20} className="text-primary" />
-                  </div>
-                </div>
-                <div className="mt-2 d-flex align-items-center small">
-                  <span className="text-muted">Tasks currently in progress</span>
+                  <Clock size={24} className="text-primary" />
                 </div>
               </div>
             </div>
           </div>
           
           <div className="col-md-6 col-lg-3">
-            <div className="card shadow-sm h-100 border-start border-success border-4">
+            <div className="card border-start border-success border-4">
               <div className="card-body">
                 <div className="d-flex justify-content-between align-items-start">
                   <div>
-                    <p className="text-muted small mb-1">Completed</p>
-                    <p className="display-6 fw-bold text-dark mb-0">{taskMetrics.completed}</p>
+                    <p className="text-muted mb-1">Completed</p>
+                    <h3 className="mb-0">{taskMetrics.completed}</h3>
                   </div>
-                  <div className="bg-success bg-opacity-10 p-2 rounded-circle">
-                    <CheckCircle size={20} className="text-success" />
-                  </div>
-                </div>
-                <div className="mt-2 d-flex align-items-center small">
-                  <span className="text-muted">Tasks completed this week</span>
+                  <CheckCircle size={24} className="text-success" />
                 </div>
               </div>
             </div>
           </div>
           
           <div className="col-md-6 col-lg-3">
-            <div className="card shadow-sm h-100 border-start border-secondary border-4">
+            <div className="card border-start border-secondary border-4">
               <div className="card-body">
                 <div className="d-flex justify-content-between align-items-start">
                   <div>
-                    <p className="text-muted small mb-1">Upcoming</p>
-                    <p className="display-6 fw-bold text-dark mb-0">{taskMetrics.upcoming}</p>
+                    <p className="text-muted mb-1">Pending</p>
+                    <h3 className="mb-0">{taskMetrics.upcoming}</h3>
                   </div>
-                  <div className="bg-secondary bg-opacity-10 p-2 rounded-circle">
-                    <Calendar size={20} className="text-secondary" />
-                  </div>
-                </div>
-                <div className="mt-2 d-flex align-items-center small">
-                  <span className="text-muted">Tasks on your schedule</span>
+                  <Calendar size={24} className="text-secondary" />
                 </div>
               </div>
             </div>
           </div>
           
           <div className="col-md-6 col-lg-3">
-            <div className="card shadow-sm h-100 border-start border-danger border-4">
+            <div className="card border-start border-danger border-4">
               <div className="card-body">
                 <div className="d-flex justify-content-between align-items-start">
                   <div>
-                    <p className="text-muted small mb-1">Overdue</p>
-                    <p className="display-6 fw-bold text-dark mb-0">{taskMetrics.overdue}</p>
+                    <p className="text-muted mb-1">Overdue</p>
+                    <h3 className="mb-0">{taskMetrics.overdue}</h3>
                   </div>
-                  <div className="bg-danger bg-opacity-10 p-2 rounded-circle">
-                    <AlertCircle size={20} className="text-danger" />
-                  </div>
-                </div>
-                <div className="mt-2 d-flex align-items-center small">
-                  <span className="text-muted">Tasks past their due date</span>
+                  <AlertCircle size={24} className="text-danger" />
                 </div>
               </div>
             </div>
           </div>
         </div>
         
-        {/* My Tasks & Announcements */}
-        <div className="row g-4 mb-4">
-          {/* My Tasks */}
-          <div className="col-lg-8">
-            <div className="card shadow-sm h-100">
-              <div className="card-body">
-                <SectionHeader 
-                  title="My Tasks" 
-                  actionText="View All Tasks"
-                  onAction={() => showToast('Navigating to All Tasks page')}
-                />
-                
-                <div className="d-flex mb-3 gap-2">
-                  <div className="btn-group" role="group" aria-label="Task status filter">
-                    <button 
-                      type="button" 
-                      className={`btn btn-sm ${filterStatus === 'all' ? 'btn-primary' : 'btn-outline-primary'}`}
-                      onClick={() => handleStatusFilter('all')}
-                    >
-                      All
-                    </button>
-                    <button 
-                      type="button" 
-                      className={`btn btn-sm ${filterStatus === 'in-progress' ? 'btn-primary' : 'btn-outline-primary'}`}
-                      onClick={() => handleStatusFilter('in-progress')}
-                    >
-                      In Progress
-                    </button>
-                    <button 
-                      type="button" 
-                      className={`btn btn-sm ${filterStatus === 'pending' ? 'btn-primary' : 'btn-outline-primary'}`}
-                      onClick={() => handleStatusFilter('pending')}
-                    >
-                      Pending
-                    </button>
-                    <button 
-                      type="button" 
-                      className={`btn btn-sm ${filterStatus === 'completed' ? 'btn-primary' : 'btn-outline-primary'}`}
-                      onClick={() => handleStatusFilter('completed')}
-                    >
-                      Completed
-                    </button>
-                  </div>
-                  
-                  <button className="btn btn-sm btn-light">
-                    <Filter size={16} />
-                  </button>
-                </div>
-                
-                {myTasks.length > 0 ? (
-                  <div className="table-responsive">
-                    <table className="table table-hover align-middle">
-                      <thead className="table-light">
-                        <tr>
-                          <th>Task</th>
-                          <th>Status</th>
-                          <th>Due Date</th>
-                          <th>Priority</th>
-                          <th>Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {myTasks.map((task, index) => (
-                          <tr key={index}>
-                            <td>
-                              <div className="d-flex align-items-center">
-                                <div className="form-check me-2">
-                                  <input 
-                                    className="form-check-input" 
-                                    type="checkbox" 
-                                    checked={task.status === 'completed'} 
-                                    onChange={() => {}}
-                                  />
-                                </div>
-                                <div>
-                                  <div className="fw-medium">{task.title}</div>
-                                  <div className="small text-muted">{task.id}</div>
-                                </div>
-                              </div>
-                            </td>
-                            <td>
-                              <span className={`badge ${statusBadges[task.status]}`}>
-                                {formatStatus(task.status)}
-                              </span>
-                            </td>
-                            <td>
-                              <div className={`${new Date(task.dueDate) < new Date() && task.status !== 'completed' ? 'text-danger fw-bold' : ''}`}>
-                                {formatDate(task.dueDate)}
-                              </div>
-                            </td>
-                            <td>
-                              <span className={`badge ${priorityBadges[task.priority]}`}>
-                                {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
-                              </span>
-                            </td>
-                            <td>
-                              <div className="btn-group" role="group">
+     {/* Tasks Section */}
+<div className="row g-4 mb-4">
+  <div className="col-lg-8">
+    <div className="card">
+      <div className="card-body">
+        {/* Task Tabs */}
+        <ul className="nav nav-tabs mb-3">
+          <li className="nav-item">
+            <button 
+              className={`nav-link ${activeTab === 'my-tasks' ? 'active' : ''}`}
+              onClick={() => setActiveTab('my-tasks')}
+            >
+              <User size={16} className="me-1" />
+              My Tasks ({myTasks.length})
+            </button>
+          </li>
+          <li className="nav-item">
+            <button 
+              className={`nav-link ${activeTab === 'available-tasks' ? 'active' : ''}`}
+              onClick={() => setActiveTab('available-tasks')}
+            >
+              <PlusCircle size={16} className="me-1" />
+              Available Tasks ({availableTasks.length})
+            </button>
+          </li>
+        </ul>
+
+        {/* My Tasks Tab */}
+        {activeTab === 'my-tasks' && (
+          <div>
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <h5 className="mb-0">My Assigned Tasks</h5>
+            </div>
+            
+            {/* Filter Buttons */}
+            <div className="btn-group mb-3" role="group">
+              {['all', 'in-progress', 'pending', 'completed'].map(status => (
+                <button 
+                  key={status}
+                  type="button" 
+                  className={`btn btn-sm ${filterStatus === status ? 'btn-primary' : 'btn-outline-primary'}`}
+                  onClick={() => setFilterStatus(status)}
+                >
+                  {status.charAt(0).toUpperCase() + status.slice(1).replace('-', ' ')}
+                </button>
+              ))}
+            </div>
+            
+            {/* Tasks Table or Empty State */}
+            <div style={{ minHeight: '200px' }}>
+              {getFilteredTasks().length > 0 ? (
+                <div className="table-responsive">
+                  <table className="table table-hover">
+                    <thead>
+                      <tr>
+                        <th>Task</th>
+                        <th>Status</th>
+                        <th>Due Date</th>
+                        <th>Priority</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {getFilteredTasks().map((task) => (
+                        <tr key={task.id}>
+                          <td>
+                            <div className="fw-medium">{task.title}</div>
+                            {task.description && (
+                              <div className="small text-muted">{task.description.substring(0, 50)}...</div>
+                            )}
+                          </td>
+                          <td>
+                            <span className={`badge ${statusBadges[task.status] || 'bg-secondary'}`}>
+                              {task.status}
+                            </span>
+                          </td>
+                          <td>{formatDate(task.due_date)}</td>
+                          <td>
+                            <span className={`badge ${priorityBadges[task.priority] || 'bg-secondary'}`}>
+                              {task.priority || 'Medium'}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="btn-group">
+                              {/* Existing task status buttons */}
+                              {task.status !== 'Completed' && (
                                 <button 
-                                  className="btn btn-sm btn-outline-primary" 
-                                  onClick={() => showToast(`Opening task ${task.id}`)}
-                                >
-                                  Open
-                                </button>
-                                <button 
-                                  className="btn btn-sm btn-light"
-                                  onClick={() => showToast(`Task ${task.id} marked as completed`)}
+                                  className="btn btn-sm btn-success"
+                                  onClick={() => updateTaskStatus(task.id, 'Completed')}
                                 >
                                   <CheckSquare size={16} />
                                 </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="alert alert-info">
-                    No tasks found matching your current filter.
-                  </div>
-                )}
-                
-                <div className="text-center mt-3">
-                  <button 
-                    className="btn btn-primary d-flex align-items-center mx-auto"
-                    onClick={() => showToast('Creating new task')}
-                  >
-                    <PlusCircle size={16} className="me-1" />
-                    Add New Task
-                  </button>
+                              )}
+                              {task.status === 'Pending' && (
+                                <button 
+                                  className="btn btn-sm btn-primary"
+                                  onClick={() => updateTaskStatus(task.id, 'In Progress')}
+                                >
+                                  Start
+                                </button>
+                              )}
+                             
+                                <div className="d-flex justify-content-center gap-2">
+                                  <a
+                                    href={`/task/show/${task.id}`}
+                                    className="btn btn-sm btn-outline-primary"
+                                    title="View Details"
+                                  >
+                                    <Eye size={16} />
+                                  </a>
+                                </div>
+                                                    
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              </div>
+              ) : (
+                <div className="alert alert-info">
+                  {filterStatus === 'all' 
+                    ? 'You have no assigned tasks.' 
+                    : `No tasks found with status: ${filterStatus.replace('-', ' ')}`
+                  }
+                </div>
+              )}
             </div>
           </div>
-          
+        )}
+
+        {/* Available Tasks Tab */}
+        {activeTab === 'available-tasks' && (
+          <div>
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <h5 className="mb-0">Available Tasks</h5>
+            </div>
+            
+            <div style={{ minHeight: '200px' }}>
+              {availableTasks.length > 0 ? (
+                <div className="table-responsive">
+                  <table className="table table-hover">
+                    <thead>
+                      <tr>
+                        <th>Task</th>
+                        <th>Status</th>
+                        <th>Due Date</th>
+                        <th>Priority</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {availableTasks.map((task) => (
+                        <tr key={task.id}>
+                          <td>
+                            <div className="fw-medium">{task.title}</div>
+                            {task.description && (
+                              <div className="small text-muted">{task.description.substring(0, 50)}...</div>
+                            )}
+                          </td>
+                          <td>
+                            <span className={`badge ${statusBadges[task.status] || 'bg-secondary'}`}>
+                              {task.status}
+                            </span>
+                          </td>
+                          <td>{formatDate(task.due_date)}</td>
+                          <td>
+                            <span className={`badge ${priorityBadges[task.priority] || 'bg-secondary'}`}>
+                              {task.priority || 'Medium'}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="btn-group">
+                              <button 
+                                className="btn btn-sm btn-primary"
+                                onClick={() => takeTask(task.id)}
+                                disabled={isLoading}
+                              >
+                                Take
+                              </button>
+                               <a
+                                      href={`/task/show/${task.id}`}
+                                      className="btn btn-sm btn-outline-primary"
+                                      title="View Details"
+                                    >
+                                      <Eye size={16} />
+                                    </a>
+                              
+                             {userPermissions.isAdmin && (
+                                  <div className="d-flex justify-content-center gap-2">
+                                    <a
+                                      href={`/tasks/${task.id}/edit`}
+                                      className="btn btn-sm btn-outline-warning"
+                                      title="Edit Task"
+                                    >
+                                      <Edit size={16} />
+                                    </a>
+                                    <form
+                                      action={`/tasks/${task.id}`}
+                                      method="POST"
+                                      onSubmit={(e) => {
+                                        if (!confirm('Are you sure you want to delete this task?')) {
+                                          e.preventDefault();
+                                        }
+                                      }}
+                                    >
+                                      <input type="hidden" name="_method" value="DELETE" />
+                                      <input type="hidden" name="_token" value={document.querySelector('meta[name="csrf-token"]').getAttribute('content')} />
+                                      <button
+                                        type="submit"
+                                        className="btn btn-sm btn-outline-danger"
+                                        title="Delete Task"
+                                      >
+                                        <Trash2 size={16} />
+                                      </button>
+                                    </form>
+                                  </div>
+                                )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="alert alert-info">
+                  No tasks available to take at the moment.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  </div>
+
           {/* Announcements */}
           <div className="col-lg-4">
-            <div className="card shadow-sm h-100">
+            <div className="card">
               <div className="card-body">
-                <SectionHeader 
-                  title="Announcements" 
-                  actionText="View All"
-                  onAction={() => showToast('Navigating to Announcements page')} 
-                />
-                
-                {announcements.length > 0 ? (
-                  <div>
-                    {announcements.map((announcement, index) => (
-                      <div key={index} className="card mb-3 border-start border-info border-4">
-                        <div className="card-body py-2 px-3">
-                          <div className="d-flex justify-content-between align-items-center mb-1">
-                            <h6 className="mb-0">{announcement.title}</h6>
-                            <span className="badge bg-light text-dark">{announcement.date}</span>
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <h5 className="mb-0">Announcements</h5>
+                  <button className="btn btn-outline-primary btn-sm">
+                    View All <ChevronRight size={16} />
+                  </button>
+                </div>
+
+                <div style={{ minHeight: '200px' }}>
+                  {announcements.length > 0 ? (
+                    <div>
+                      {announcements.map((announcement) => (
+                        <div key={announcement.id} className="card mb-2 border-start border-info border-3">
+                          <div className="card-body py-2 px-3">
+                            <div className="d-flex justify-content-between align-items-center mb-1">
+                              <h6 className="mb-0">{announcement.title}</h6>
+                              <small className="text-muted">{formatDate(announcement.created_at)}</small>
+                            </div>
+                            <p className="small mb-0">{announcement.content}</p>
                           </div>
-                          <p className="small mb-0">{announcement.content}</p>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="alert alert-info">
-                    No current announcements.
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="alert alert-info">
+                      No current announcements.
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -466,130 +635,123 @@ export default function EmployeeDashboard() {
         <div className="row g-4">
           {/* My Invoices */}
           <div className="col-lg-7">
-            <div className="card shadow-sm h-100">
+            <div className="card">
               <div className="card-body">
-                <SectionHeader 
-                  title="My Assigned Invoices" 
-                  actionText="View All Invoices"
-                  onAction={() => showToast('Navigating to All Invoices page')}
-                />
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <h5 className="mb-0">My Assigned Invoices</h5>
+                  <button className="btn btn-outline-primary btn-sm">
+                    View All <ChevronRight size={16} />
+                  </button>
+                </div>
                 
-                {myInvoices.length > 0 ? (
-                  <div className="table-responsive">
-                    <table className="table table-hover align-middle">
-                      <thead className="table-light">
-                        <tr>
-                          <th>Invoice #</th>
-                          <th>Client</th>
-                          <th>Status</th>
-                          <th>Due Date</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {myInvoices.map((invoice, index) => (
-                          <tr key={index}>
-                            <td className="fw-medium">{invoice.id}</td>
-                            <td>{invoice.client}</td>
-                            <td>
-                              <span className={`badge ${invoiceStatusBadges[invoice.status]}`}>
-                                {invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1)}
-                              </span>
-                            </td>
-                            <td>
-                              <div className={`${new Date(invoice.dueDate) < new Date() ? 'text-danger fw-bold' : ''}`}>
-                                {formatDate(invoice.dueDate)}
-                              </div>
-                              <div className="small text-muted">
-                                Assigned: {formatDate(invoice.assignedDate)}
-                              </div>
-                            </td>
-                            <td>
-                              <button 
-                                className="btn btn-sm btn-primary" 
-                                onClick={() => showToast(`Opening invoice ${invoice.id}`)}
-                              >
-                                Process
-                              </button>
-                            </td>
+                <div style={{ minHeight: '200px' }}>
+                  {myInvoices.length > 0 ? (
+                    <div className="table-responsive">
+                      <table className="table table-hover">
+                        <thead>
+                          <tr>
+                            <th>Invoice #</th>
+                            <th>Client</th>
+                            <th>Status</th>
+                            <th>Due Date</th>
+                            <th>Action</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="alert alert-info">
-                    You have no invoices assigned to you.
-                  </div>
-                )}
+                        </thead>
+                        <tbody>
+                          {myInvoices.map((invoice) => (
+                            <tr key={invoice.id}>
+                              <td>{invoice.invoice_number || `INV-${invoice.id}`}</td>
+                              <td>{invoice.client_name}</td>
+                              <td>
+                                <span className={`badge ${invoiceStatusBadges[invoice.status] || 'bg-secondary'}`}>
+                                  {invoice.status?.charAt(0).toUpperCase() + invoice.status?.slice(1)}
+                                </span>
+                              </td>
+                              <td>{formatDate(invoice.due_date)}</td>
+                              <td>
+                                <button 
+                                  className="btn btn-sm btn-primary" 
+                                  onClick={() => showToast(`Opening invoice ${invoice.id}`)}
+                                >
+                                  Process
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="alert alert-info">
+                      You have no invoices assigned to you.
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
           
           {/* Recent Activity */}
           <div className="col-lg-5">
-            <div className="card shadow-sm h-100">
+            <div className="card">
               <div className="card-body">
-                <SectionHeader 
-                  title="Recent Activity" 
-                  actionText="View All"
-                  onAction={() => showToast('Navigating to Activity Log page')}
-                />
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <h5 className="mb-0">Recent Activity</h5>
+                  <button className="btn btn-outline-primary btn-sm">
+                    View All <ChevronRight size={16} />
+                  </button>
+                </div>
                 
-                {recentActivity.length > 0 ? (
-                  <div className="timeline">
-                    {recentActivity.map((activity, index) => (
-                      <div key={index} className="d-flex mb-3">
-                        <div className="me-3">
-                          <div className="timeline-icon bg-light rounded-circle p-2 d-flex justify-content-center align-items-center">
-                            {activity.type === 'invoice' && <FileText size={16} className="text-primary" />}
-                            {activity.type === 'task' && <CheckSquare size={16} className="text-success" />}
-                            {activity.type === 'comment' && <BellRing size={16} className="text-warning" />}
+                <div style={{ minHeight: '200px' }}>
+                  {recentActivity.length > 0 ? (
+                    <div>
+                      {recentActivity.map((activity) => (
+                        <div key={activity.id} className="d-flex mb-3">
+                          <div className="me-3">
+                            <div className="bg-light rounded-circle p-2 d-flex justify-content-center align-items-center" style={{width: '40px', height: '40px'}}>
+                              {activity.type === 'invoice' && <FileText size={16} className="text-primary" />}
+                              {activity.type === 'task' && <CheckSquare size={16} className="text-success" />}
+                              {activity.type === 'comment' && <BellRing size={16} className="text-warning" />}
+                            </div>
                           </div>
-                        </div>
-                        <div>
-                          <div className="timeline-content">
+                          <div>
                             <p className="mb-0">
-                              <span className="fw-medium">{activity.item}</span>
+                              <span className="fw-medium">{activity.title}</span>
                               {' '}
-                              {activity.action === 'assigned' && 'was assigned to you'}
-                              {activity.action === 'completed' && 'was marked as completed'}
-                              {activity.action === 'received' && 'received a new comment'}
+                              {activity.description}
                             </p>
-                            <p className="text-muted small mb-0">{activity.time}</p>
+                            <small className="text-muted">{formatDate(activity.created_at)}</small>
                           </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="alert alert-info">
-                    No recent activity.
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="alert alert-info">
+                      No recent activity.
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
         </div>
-        
-        {/* CSS for timeline */}
-        <style jsx>{`
-          .timeline-icon {
-            width: 36px;
-            height: 36px;
-          }
-          
-          .timeline::before {
-            content: '';
-            position: absolute;
-            left: 18px;
-            top: 0;
-            height: 100%;
-            width: 2px;
-            background: #e9ecef;
-          }
-        `}</style>
       </main>
+
+      <style jsx>{`
+        .spin {
+          animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+
+        .card {
+          border: 1px solid #dee2e6;
+          box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+        }
+      `}</style>
     </div>
   );
 }

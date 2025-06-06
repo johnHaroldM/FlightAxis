@@ -10,6 +10,7 @@ use App\Models\Receipt;
 use App\Models\ReceiptFile;
 use App\Models\ReceiptItem;
 use App\Models\ReceiptMedia;
+use App\Models\Task;
 use App\Services\CurrencyConversionService;
 use Barryvdh\DomPDF\PDF;
 use App\Traits\ChecksDynamicPermissions;
@@ -42,7 +43,7 @@ class InvoicesController extends Controller
         }
     
         // Check if the user is an admin using your custom logic
-        $isAdmin = $user->hasPermission('admin');  // Assuming 'admin' is the permission related to admin role
+         $isAdmin = $user->isAdmin(); // Use the proper isAdmin() method
         
         // Start query
         $query = Invoice::with(['client', 'user']);
@@ -131,6 +132,31 @@ class InvoicesController extends Controller
         // Pass the data to the view
         return view('invoices.creation', compact('clients', 'invoice', 'invoiceId', 'receipt', 'bankAccounts','companyAddresses'));
     }
+     public function Modalcreate(Request $request)
+    {
+        $invoiceId = $request->input('id');
+        
+        // Get the invoice record (optional: with client and address)
+        $invoice = Invoice::with(['client.address'])->find($invoiceId);
+    
+        // Get the latest receipt for the given invoice ID
+        $receipt = Receipt::with(['receiptItems', 'client.address', 'receiptMedia'])
+            ->where('invoice_id', $invoiceId)
+            ->latest('created_at') // get the latest receipt by creation date
+            ->first(); // get the latest (or null if none exists)
+    
+        // Log the latest receipt to see what's being retrieved
+        Log::info($receipt);
+    
+        // Get all clients (for the dropdown)
+        $clients = Client::all();
+    
+        // Get all bank accounts
+        $bankAccounts = BankAccount::all();
+        $companyAddresses = CompanyAddress::all();
+        // Pass the data to the view
+        return view('invoices.creation-modal', compact('clients', 'invoice', 'invoiceId', 'receipt', 'bankAccounts','companyAddresses'));
+    }
     /**
      * Store a newly created invoice in storage.
      *
@@ -171,16 +197,24 @@ class InvoicesController extends Controller
      * @param  int  $id
      * @return \Illuminate\Http\Response
      */
-    public function show($id)
-    {
-        $invoice = Invoice::with(['client', 'user'])->findOrFail($id);
-        
-        if (request()->ajax()) {
-            return response()->json($invoice);
-        }
-        
-        return view('invoices.show', compact('invoice'));
+public function show($id)
+{
+    $invoice = Invoice::with(['client', 'user'])->findOrFail($id);
+    $user = auth()->user();
+
+    // Use isAdmin() method for cleaner logic
+    if (!$user->isAdmin() && $invoice->user_id !== $user->id) {
+        abort(403, 'Unauthorized action.');
     }
+
+    if (request()->ajax()) {
+        return response()->json($invoice);
+    }
+
+    return view('invoices.show', compact('invoice'));
+}
+
+
 
     /**
      * Show the form for editing the specified invoice.
@@ -199,6 +233,25 @@ class InvoicesController extends Controller
         $clients = Client::all();
         return view('invoices.edit', compact('invoice', 'clients'));
     }
+public function updateExpenses(Request $request, $id)
+{
+    try {
+        $invoice = Invoice::findOrFail($id);
+        $invoice->expenses = $request->expenses ?? 0;
+        $invoice->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Expenses updated successfully'
+        ]);
+    } catch (\Exception $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to update expenses',
+            'error' => $e->getMessage()
+        ], 500);
+    }
+}
 
     /**
      * Update the specified invoice in storage.
@@ -254,24 +307,30 @@ class InvoicesController extends Controller
         
         return response()->json(['success' => true, 'message' => 'Invoice deleted successfully']);
     }
-    public function filter(Request $request)
-    {
-        $status = $request->status;
+   public function filter(Request $request)
+{
+    $status = $request->status;
+    $user = auth()->user();
 
-        // Filter invoices by status if provided
-        $invoices = Invoice::when($status, function ($query) use ($status) {
-            return $query->where('status', $status);
-        })->paginate(10); // Adjust the pagination as needed
+    $invoices = Invoice::query()
+        ->when(!$user->isAdmin(), function ($query) use ($user) {
+            $query->where('user_id', $user->id); // Only invoices created by the user
+        })
+        ->when($status, function ($query) use ($status) {
+            $query->where('status', $status);
+        })
+        ->paginate(10); // Adjust pagination as needed
 
-        // Return the filtered table rows and pagination links
-        $tableRows = view('invoices.table_rows', compact('invoices'))->render();
-        $pagination = $invoices->links();
+    // Return the filtered table rows and pagination links
+    $tableRows = view('invoices.table_rows', compact('invoices'))->render();
+    $pagination = $invoices->links();
 
-        return response()->json([
-            'tableRows' => $tableRows,
-            'pagination' => $pagination
-        ]);
-    }
+    return response()->json([
+        'tableRows' => $tableRows,
+        'pagination' => $pagination
+    ]);
+}
+
     public function getDeletedInvoices(Request $request)
     {
         // Get soft-deleted invoices with related client
@@ -342,7 +401,7 @@ class InvoicesController extends Controller
         $customMessages = [
             'client_id.required' => 'The client ID is required.',
             'client_id.exists' => 'The selected client does not exist.',
-            'invoice_id.required' => 'The invoice ID is required.',
+            'invoice_no.required' => 'The invoice number is required.',
             'date_issued.required' => 'The date issued is required.',
             'date_issued.date' => 'The date issued must be a valid date.',
             'currency.required' => 'The currency is required.',
@@ -369,10 +428,10 @@ class InvoicesController extends Controller
             'receipt_media.*' => 'Image is too large', // 2MB max
         ];
     
-        // Validate the request data - removed 'unique' constraint from invoice_id
+        // Validate the request data - changed from invoice_id to invoice_number
         $validated = $request->validate([
             'client_id' => 'required|exists:client,id',
-            'invoice_id' => 'required|string|max:255',
+            'invoice_no' => 'required|string|max:255',
             'date_issued' => 'required|date',
             'trip_reference' => 'nullable|string|max:255',
             'operator' => 'nullable|string|max:255',
@@ -410,24 +469,54 @@ class InvoicesController extends Controller
             'errors' => $e->errors(), // Return detailed field errors
         ], 422);
     }
-    
+
+
     // Start a database transaction
     DB::beginTransaction();
 
     try {
         Log::info('Transaction started for receipt creation/update');
-        if ($request->invoice_id) {
-            // Find all receipt IDs associated with this invoice
-            $receiptIds = Receipt::where('invoice_id', $request->invoice_id)->pluck('id');
+        
+        // Check if invoice exists, if not create it
+        $invoice = Invoice::where('id', $request->invoice_no)->first();
+        
+        if (!$invoice) {
+            // Create new invoice record
+            $invoice = new Invoice();
+            $invoice->invoice_no = $request->invoice_no; // Use invoice_number as the ID
+            $invoice->client_id = $request->client_id;
+            $invoice->company_address_id = $request->company_address_id;
+            $invoice->date_issued = $request->date_issued;
+            $invoice->currency = $request->currency;
+            $invoice->amount = $request->grand_total;
+            $invoice->expenses = 0; // Default to 0 for new invoices
+            $invoice->special_mention = $request->input('special_mention');
+$invoice->user_id = Auth::id(); // ← This is the key part
+            $invoice->save();
+            if (!Auth::check()) {
+    return response()->json([
+        'success' => false,
+        'message' => 'User not authenticated',
+    ]);
+}
+
+            Log::info('Created new invoice', [
+                'invoice_id' => $invoice->id,
+                'client_id' => $invoice->client_id
+            ]);
+        } else {
+            // If invoice exists, find all receipt IDs associated with this invoice
+            $receiptIds = Receipt::where('invoice_id', $invoice->id)->pluck('id');
             
             // Mark all items for these receipts as inactive
             if (count($receiptIds) > 0) {
                 ReceiptItem::whereIn('receipt_id', $receiptIds)
                     ->update(['active_flag' => false]);
                 
-                Log::info('Marked previous receipt items as inactive', ['invoice_id' => $request->invoice_id]);
+                Log::info('Marked previous receipt items as inactive', ['invoice_id' => $invoice->id]);
             }
         }
+        
         // Get currency converter service
         $currencyService = app(CurrencyConversionService::class);
         
@@ -435,8 +524,7 @@ class InvoicesController extends Controller
         $currency = $request->currency;
         $grandTotal = $request->grand_total;
         
-        // Always create new receipt
-            // Get the bank account from the request
+        // Get the bank account from the request
         $bankAccount = DB::table('bank_accounts')->where('id', $request->bank_account_id)->first();
 
         if (!$bankAccount) {
@@ -445,7 +533,7 @@ class InvoicesController extends Controller
 
         // Create new receipt
         $receipt = new Receipt();
-        $receipt->invoice_id = $request->invoice_id;
+        $receipt->invoice_id = $invoice->id; // Use the invoice ID (either existing or newly created)
         $receipt->client_id = $request->client_id;
         $receipt->trip_reference = $request->trip_reference;
         $receipt->operator = $request->operator;
@@ -455,9 +543,8 @@ class InvoicesController extends Controller
         $receipt->payment_terms = $request->payment_terms;
         $receipt->currency = $currency;
         $receipt->grand_total = $grandTotal;
-        $receipt->bank_account_id = $bankAccount->id;  // Assign the bank account ID here
+        $receipt->bank_account_id = $bankAccount->id;
         $receipt->save();
-
 
         Log::info('Created new receipt', ['receipt_id' => $receipt->id]);
         
@@ -562,65 +649,62 @@ class InvoicesController extends Controller
             }
         }
         
-       // Update the invoice table
-       $invoice = Invoice::find($request->invoice_id);
-
-       if ($invoice) {
-        $invoice->client_id = $receipt->client_id; // <-- this is what you add
+        // Update the invoice table with receipt information
+        $invoice->client_id = $receipt->client_id;
         $invoice->company_address_id = $request->company_address_id;
-           // Set default to grandTotal (assumed to be in USD unless converted)
-           $grandTotalInUsd = $grandTotal;
-           $invoice->special_mention = $request->input('special_mention');
-           // Convert grandTotal to USD if needed
-           if ($currency !== 'USD') {
-               $conversionResult = $currencyService->convert(
-                   $grandTotal,
-                   $currency,
-                   'USD'
-               );
-       
-               // Check if conversion is valid
-               if (isset($conversionResult['converted_amount']) && is_numeric($conversionResult['converted_amount'])) {
-                   $grandTotalInUsd = $conversionResult['converted_amount'];
-       
-                   // Optional sanity check: Log extreme cases
-                   if ($grandTotalInUsd > 10000 || $grandTotalInUsd < 0) {
-                       Log::warning('Suspicious conversion value', [
-                           'original_amount' => $grandTotal,
-                           'from_currency' => $currency,
-                           'converted_usd' => $grandTotalInUsd,
-                       ]);
-                   }
-               } else {
-                   Log::error('Currency conversion failed', [
-                       'invoice_id' => $invoice->id,
-                       'amount' => $grandTotal,
-                       'from_currency' => $currency,
-                   ]);
-                   return response()->json(['error' => 'Currency conversion failed'], 500);
-               }
-           }
-       
-           // Calculate revenue: converted total - expenses (both in USD now)
-           $revenue = $grandTotalInUsd - $invoice->expenses;
-       
-           // Save updated values to the invoice
-           $invoice->amount = $grandTotal;       // original value in original currency
-           $invoice->currency = $currency;       // original currency
-           $invoice->revenue = $revenue;         // USD
-           $invoice->save();
-       
-           
-           // Log the update
-           Log::info('Invoice updated', [
-               'invoice_id' => $invoice->id,
-               'original_amount' => $grandTotal,
-               'currency' => $currency,
-               'converted_to_usd' => $grandTotalInUsd,
-               'expenses_usd' => $invoice->expenses,
-               'revenue_usd' => $revenue,
-           ]);
-       }
+        
+        // Set default to grandTotal (assumed to be in USD unless converted)
+        $grandTotalInUsd = $grandTotal;
+        $invoice->special_mention = $request->input('special_mention');
+        
+        // Convert grandTotal to USD if needed
+        if ($currency !== 'USD') {
+            $conversionResult = $currencyService->convert(
+                $grandTotal,
+                $currency,
+                'USD'
+            );
+    
+            // Check if conversion is valid
+            if (isset($conversionResult['converted_amount']) && is_numeric($conversionResult['converted_amount'])) {
+                $grandTotalInUsd = $conversionResult['converted_amount'];
+    
+                // Optional sanity check: Log extreme cases
+                if ($grandTotalInUsd > 10000 || $grandTotalInUsd < 0) {
+                    Log::warning('Suspicious conversion value', [
+                        'original_amount' => $grandTotal,
+                        'from_currency' => $currency,
+                        'converted_usd' => $grandTotalInUsd,
+                    ]);
+                }
+            } else {
+                Log::error('Currency conversion failed', [
+                    'invoice_id' => $invoice->id,
+                    'amount' => $grandTotal,
+                    'from_currency' => $currency,
+                ]);
+                return response()->json(['error' => 'Currency conversion failed'], 500);
+            }
+        }
+    
+        // Calculate revenue: converted total - expenses (both in USD now)
+        $revenue = $grandTotalInUsd - $invoice->expenses;
+    
+        // Save updated values to the invoice
+        $invoice->amount = $grandTotal;       // original value in original currency
+        $invoice->currency = $currency;       // original currency
+        $invoice->revenue = $revenue;         // USD
+        $invoice->save();
+    
+        // Log the update
+        Log::info('Invoice updated', [
+            'invoice_id' => $invoice->id,
+            'original_amount' => $grandTotal,
+            'currency' => $currency,
+            'converted_to_usd' => $grandTotalInUsd,
+            'expenses_usd' => $invoice->expenses,
+            'revenue_usd' => $revenue,
+        ]);
        
         DB::commit();
         Log::info("Transaction committed successfully - receipt created with currency conversion");
@@ -629,6 +713,7 @@ class InvoicesController extends Controller
             'success' => true,
             'message' => "Receipt created successfully",
             'receipt_id' => $receipt->id,
+            'invoice_id' => $invoice->id,
             'original_amount' => $grandTotal,
             'currency' => $currency,
             'usd_equivalent' => $totalUsdEquivalent,
@@ -779,6 +864,43 @@ class InvoicesController extends Controller
             'allPdfs' => $receiptFiles // Send all files associated with the receipt
         ]);
     }
+   public function getMyInvoices()
+{
+    try {
+        // Step 1: Get tasks assigned to the current user
+        $tasks = Task::with('invoices')
+            ->where('assigned_to', Auth::id())
+            ->get();
 
-    
+        // Step 2: Collect all related invoices
+        $invoices = $tasks->flatMap(function ($task) {
+            return $task->invoices;
+        })->unique('id')->values(); // remove duplicates
+
+        return response()->json([
+            'success' => true,
+            'data' => $invoices,
+            'message' => 'Invoices retrieved successfully'
+        ]);
+    } catch (\Exception $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to retrieve invoices',
+            'error' => $e->getMessage()
+        ], 500);
+    }
+}
+public function updateGrossMonth(Request $request, $id)
+{
+    try {
+        $invoice = Invoice::findOrFail($id);
+        $invoice->gross_month = $request->gross_month;
+        $invoice->save();
+
+        return response()->json(['success' => true, 'message' => 'Gross month updated successfully.']);
+    } catch (\Exception $e) {
+        return response()->json(['success' => false, 'message' => 'Failed to update gross month.'], 500);
+    }
+}
+
 }

@@ -752,7 +752,7 @@ th {
 
             @if(userHasPermission('manage_users'))
             <li class="sidebar-item">
-                <a href="{{ url('/tasks') }}" class="sidebar-link {{ request()->is('tasks*') ? 'active' : '' }}">
+                <a href="{{ url('/tasks/index') }}" class="sidebar-link {{ request()->is('tasks*') ? 'active' : '' }}">
                     <i class="fas fa-tasks" data-label="Tasks"></i>
                     <span>Tasks</span>
                 </a>

@@ -5,14 +5,35 @@
 </head>
 @forelse($invoices as $invoice)
     <tr>
-    <td>{{ $invoice->gross_month }}</td>
+<td>
+    <select class="form-control gross-month-select" data-id="{{ $invoice->id }}">
+        <option disabled selected>Select month</option>
+        @foreach(['January','February','March','April','May','June','July','August','September','October','November','December'] as $month)
+            <option value="{{ $month }}" {{ $invoice->gross_month === $month ? 'selected' : '' }}>{{ $month }}</option>
+        @endforeach
+    </select>
+</td>
+
         <td>{{ $invoice->invoice_no }}</td>
         <td>{{ $invoice->client->client_name }}</td>
         <td>{{ date('M d, Y', strtotime($invoice->date_issued)) }}</td>
         <td>{{ $invoice->currency }}</td>
         <td> {{ number_format($invoice->amount, 2) }}</td>
-        <td> {{ $invoice->expenses }}</td>
-        <td> {{ $invoice->revenue }}</td>
+<td>
+  <div class="input-group input-group-sm" style="max-width: 120px;">
+
+    <input type="number"
+           step="0.01"
+           class="form-control expenses-input border-start-0"
+           data-id="{{ $invoice->id }}"
+           value="{{ number_format($invoice->expenses, 2, '.', '') }}"
+           />
+  </div>
+</td>
+
+
+       <td>{{ number_format($invoice->revenue, 2) }}</td>
+
         <td>
     <select class="form-select form-select-sm status-select fw-semibold rounded-pill shadow-sm"
             data-id="{{ $invoice->id }}"

@@ -78,9 +78,13 @@ export default function ClientStatusChart() {
   };
   
   // Get color for a status - use mapping or a consistent fallback
-  const getStatusColor = (statusName) => {
-    return STATUS_COLORS[statusName.toLowerCase()] || STATUS_COLORS.default;
-  };
+const getStatusColor = (statusName) => {
+  if (!statusName || typeof statusName !== 'string') {
+    return STATUS_COLORS.default; // fallback color
+  }
+  return STATUS_COLORS[statusName.toLowerCase()] || STATUS_COLORS.default;
+};
+
   
 
   // Custom tooltip for the PieChart

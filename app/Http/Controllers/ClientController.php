@@ -160,13 +160,22 @@ class ClientController extends Controller
 public function restore($id)
 {
     Log::info('Restore method called for client ID: ' . $id);
-    
+
     try {
         $client = Client::onlyTrashed()->findOrFail($id);
         $client->restore();
-        
+
+        // Log activity
+        Activity::create([
+            'user_id'    => session('id'), // or auth()->id() if using Laravel auth
+            'type'       => 'client',
+            'action'     => 'restore',
+            'description'=> 'Restored client "' . $client->client_name . '"',
+            'metadata'   => ['client_id' => $client->id, 'client_name' => $client->client_name],
+        ]);
+
         Log::info('Client restored successfully: ' . $client->client_name);
-        
+
         return response()->json([
             'success' => true,
             'message' => 'Client "' . $client->client_name . '" has been restored successfully.'
@@ -174,13 +183,14 @@ public function restore($id)
     } catch (\Exception $e) {
         Log::error('Error in restore method: ' . $e->getMessage());
         Log::error($e->getTraceAsString());
-        
+
         return response()->json([
             'success' => false,
             'message' => 'Error restoring client: ' . $e->getMessage()
         ], 500);
     }
 }
+
 
 public function restoreAll()
 {

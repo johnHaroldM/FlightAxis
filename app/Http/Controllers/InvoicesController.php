@@ -1111,63 +1111,65 @@ try {
     ], 500);
 }
 }
-  public function generatePDF($receiptId)
+ public function generatePDF($receiptId)
 {
-    // Retrieve the receipt along with its related items, client, and receipt media
     $receipt = Receipt::with([
         'receiptItems', 
         'client', 
         'receiptMedia', 
         'bankAccount',
         'invoice.client.address',
-        'invoice.companyAddress'  // Add this line to load company address
+        'invoice.companyAddress'
     ])->find($receiptId);
-    
     
     if (!$receipt) {
         return abort(404, 'Receipt not found');
     }
-    
-    // Safe to log now
+
     if ($receipt->bankAccount) {
         Log::info('Bank account info:', $receipt->bankAccount->toArray());
     } else {
         Log::info('No bank account info found for this receipt.');
     }
-    
-    // Log company address info for debugging
+
     if ($receipt->invoice && $receipt->invoice->companyAddress) {
         Log::info('Company address info:', $receipt->invoice->companyAddress->toArray());
     } else {
         Log::info('No company address found for this receipt.');
     }
-    
-    // Get invoice number for filename
+
     $invoiceNo = $receipt->invoice ? $receipt->invoice->invoice_no : "INV-{$receipt->invoice_id}";
-    
-    // Get all existing files for this receipt to determine version
+
     $existingFiles = ReceiptFile::where('receipt_id', $receiptId)
                                 ->orderByDesc('created_at')
                                 ->get();
-    
-    // Calculate the next version number
+
     $nextVersion = $this->getNextVersionNumber($invoiceNo, $existingFiles);
-    
-    // Generate filename with invoice number and version
+
     $fileName = "{$invoiceNo}_ver_{$nextVersion}.pdf";
     $relativePath = 'receipts/' . $fileName;
     $fullStoragePath = storage_path('app/public/' . $relativePath);
 
-    // Generate the PDF
     $pdf = app('dompdf.wrapper')->loadView('pdf.invoice', ['receipt' => $receipt]);
-
-    // Save the PDF file
     Storage::disk('public')->put($relativePath, $pdf->output());
 
-    // Always create a new record in the ReceiptFile table
     ReceiptFile::create([
         'receipt_id' => $receipt->id,
         'file_path' => 'storage/' . $relativePath,
+    ]);
+
+    // ✅ Log the activity
+    Activity::create([
+        'user_id' => session('id'), // or auth()->id() if you use Laravel auth
+        'type' => 'receipt',
+        'action' => 'generate_pdf',
+        'description' => 'Generated PDF for receipt #' . $receipt->id,
+        'metadata' => [
+            'receipt_id' => $receipt->id,
+            'file_name' => $fileName,
+            'version' => $nextVersion,
+            'invoice_no' => $invoiceNo
+        ]
     ]);
 
     Log::info("PDF generated and new record saved for receipt ID: $receiptId, file: $fileName");

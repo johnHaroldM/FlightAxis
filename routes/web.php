@@ -31,7 +31,8 @@ Route::get('/dashboard', function () {
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 Route::get('/load-invoice-modal', [InvoicesController::class, 'create'])->name('create.invoice');
-Route::get('/create/invoice', [InvoicesController::class, 'Modalcreate'])->name('create.modal.invoice');
+Route::get('/create/invoice/{task_id}', [InvoicesController::class, 'Modalcreate'])->name('create.modal.invoice');
+
 Route::middleware('auth')->group(function () {
     // Profile Routes
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -117,11 +118,21 @@ Route::middleware('admin')->group(function () {
     Route::get('/users/{user}/edit', [UserUpdateRoleController::class, 'edit'])->name('users.edit');
     Route::put('/users/{user}', [UserUpdateRoleController::class, 'update'])->name('users.update');
     Route::delete('/users/{user}', [UserUpdateRoleController::class, 'destroy'])->name('users.destroy');
+       Route::post('{id}/restore', [ClientController::class, 'restore'])->name('clients.restore');
     
+    // Restore all trashed clients
+    Route::post('restore-all', [ClientController::class, 'restoreAll'])->name('clients.restore-all');
+    
+    // Your existing trashed route
+    Route::get('trashed', [ClientController::class, 'trashed'])->name('clients.trashed');
     // AJAX routes
     Route::put('/users/{user}/role', [UserUpdateRoleController::class, 'updateRole'])->name('users.update-role');
     Route::get('/users/generate-password', [UserUpdateRoleController::class, 'generatePassword'])->name('users.generate-password');
     Route::resource('expenses', GeneralExpenseController::class);
+    Route::get('/users/{user}/activities', [Activity::class, 'userActivities'])->name('users.activities');
+    // JSON endpoint for infinite scroll
+    Route::get('/users/{user}/activities/json', [Activity::class, 'getUserActivitiesJson'])->name('users.activities.json');
+
 });
 
 require __DIR__.'/auth.php';

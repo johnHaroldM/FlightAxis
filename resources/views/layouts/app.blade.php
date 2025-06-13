@@ -662,7 +662,7 @@ th {
     <!-- Brand centered with logo -->
     <div class="header-brand mx-auto text-center">
         <a href="{{ url('/dashboard') }}" class="d-flex align-items-center justify-content-center gap-2 text-decoration-none">
-            <img src="img/FlightAxis10.png" alt="Logo" class="header-logo">
+            <img src="/img/FlightAxis10.png" alt="Logo" class="header-logo">
             <span class="fw-bold"></span>
         </a>
     </div>

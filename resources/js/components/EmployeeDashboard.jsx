@@ -14,7 +14,8 @@ import {
   User,
   Eye,
   Edit,
-  Trash2
+  Trash2,
+  ChevronLeft 
 } from 'lucide-react';
 
 export default function EmployeeDashboard() {
@@ -40,6 +41,26 @@ const [userPermissions, setUserPermissions] = useState({
   role: '',
   permissions: []
 });
+const [currentPage, setCurrentPage] = useState(1);
+const itemsPerPage = 3; // Adjust as needed
+
+// Add these pagination functions
+const totalPages = Math.ceil((recentActivity?.length || 0) / itemsPerPage);
+const startIndex = (currentPage - 1) * itemsPerPage;
+const endIndex = startIndex + itemsPerPage;
+const currentItems = (recentActivity || []).slice(startIndex, endIndex);
+
+const goToPage = (page) => {
+  setCurrentPage(page);
+};
+
+const goToPrevious = () => {
+  setCurrentPage(prev => Math.max(prev - 1, 1));
+};
+
+const goToNext = () => {
+  setCurrentPage(prev => Math.min(prev + 1, totalPages));
+};
 
   // Helper to ensure arrays
   const safeArray = (data) => Array.isArray(data) ? data : [];
@@ -654,28 +675,34 @@ useEffect(() => {
                             <th>Client</th>
                             <th>Status</th>
                             <th>Due Date</th>
-                            <th>Action</th>
+                            {/*<th>Action</th>*/}
                           </tr>
                         </thead>
                         <tbody>
                           {myInvoices.map((invoice) => (
                             <tr key={invoice.id}>
-                              <td>{invoice.invoice_number || `INV-${invoice.id}`}</td>
-                              <td>{invoice.client_name}</td>
-                              <td>
+                              <td>{invoice.invoice_no || `INV-${invoice.invoice_no}`}</td>
+                              <td>{invoice.client?.client_name || 'N/A'}</td>
+                            <td>
                                 <span className={`badge ${invoiceStatusBadges[invoice.status] || 'bg-secondary'}`}>
-                                  {invoice.status?.charAt(0).toUpperCase() + invoice.status?.slice(1)}
+                                  {invoice.status 
+                                    ? invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1)
+                                    : 'Unknown'
+                                  }
                                 </span>
                               </td>
                               <td>{formatDate(invoice.due_date)}</td>
-                              <td>
-                                <button 
-                                  className="btn btn-sm btn-primary" 
-                                  onClick={() => showToast(`Opening invoice ${invoice.id}`)}
-                                >
-                                  Process
-                                </button>
-                              </td>
+                              {/* 
+<td>
+  <button 
+    className="btn btn-sm btn-primary" 
+    onClick={() => showToast(`Opening invoice ${invoice.id}`)}
+  >
+    Process
+  </button>
+</td> 
+*/}
+
                             </tr>
                           ))}
                         </tbody>
@@ -693,47 +720,96 @@ useEffect(() => {
           
           {/* Recent Activity */}
           <div className="col-lg-5">
-            <div className="card">
-              <div className="card-body">
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <h5 className="mb-0">Recent Activity</h5>
-                  <button className="btn btn-outline-primary btn-sm">
-                    View All <ChevronRight size={16} />
-                  </button>
+  <div className="card">
+    <div className="card-body">
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <h5 className="mb-0">Recent Activity</h5>
+        <button className="btn btn-outline-primary btn-sm">
+          View All <ChevronRight size={16} />
+        </button>
+      </div>
+      
+      {/* Fixed height container with flex layout */}
+      <div className="d-flex flex-column" style={{ height: '400px' }}>
+        {/* Content area that grows to fill available space */}
+        <div className="flex-grow-1 overflow-auto">
+          {(recentActivity?.length || 0) > 0 ? (
+            <div>
+              {/* Activity Items - use currentItems instead of recentActivity */}
+              {currentItems.map((activity) => (
+                <div key={activity.id} className="d-flex mb-3">
+                  <div className="me-3">
+                    <div className="bg-light rounded-circle p-2 d-flex justify-content-center align-items-center" style={{width: '40px', height: '40px'}}>
+                      {activity.type === 'invoice' && <FileText size={16} className="text-primary" />}
+                      {activity.type === 'task' && <CheckSquare size={16} className="text-success" />}
+                      {activity.type === 'comment' && <BellRing size={16} className="text-warning" />}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mb-0">
+                      <span className="fw-medium">{activity.title}</span>
+                      {' '}
+                      {activity.description}
+                    </p>
+                    <small className="text-muted">{formatDate(activity.created_at)}</small>
+                  </div>
                 </div>
+              ))}
+            </div>
+          ) : (
+            <div className="alert alert-info">
+              No recent activity.
+            </div>
+          )}
+        </div>
+
+        {/* Fixed pagination area at bottom */}
+        {totalPages > 1 && (
+          <div className="border-top pt-3 mt-auto">
+            <div className="d-flex justify-content-between align-items-center">
+              <div>
+                <small className="text-muted">
+                  Showing {startIndex + 1}-{Math.min(endIndex, recentActivity?.length || 0)} of {recentActivity?.length || 0}
+                </small>
+              </div>
+              
+              <div className="d-flex gap-1">
+                {/* Previous Button */}
+                <button 
+                  className="btn btn-outline-secondary btn-sm"
+                  onClick={goToPrevious}
+                  disabled={currentPage === 1}
+                >
+                  <ChevronLeft size={14} />
+                </button>
                 
-                <div style={{ minHeight: '200px' }}>
-                  {recentActivity.length > 0 ? (
-                    <div>
-                      {recentActivity.map((activity) => (
-                        <div key={activity.id} className="d-flex mb-3">
-                          <div className="me-3">
-                            <div className="bg-light rounded-circle p-2 d-flex justify-content-center align-items-center" style={{width: '40px', height: '40px'}}>
-                              {activity.type === 'invoice' && <FileText size={16} className="text-primary" />}
-                              {activity.type === 'task' && <CheckSquare size={16} className="text-success" />}
-                              {activity.type === 'comment' && <BellRing size={16} className="text-warning" />}
-                            </div>
-                          </div>
-                          <div>
-                            <p className="mb-0">
-                              <span className="fw-medium">{activity.title}</span>
-                              {' '}
-                              {activity.description}
-                            </p>
-                            <small className="text-muted">{formatDate(activity.created_at)}</small>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="alert alert-info">
-                      No recent activity.
-                    </div>
-                  )}
-                </div>
+                {/* Page Numbers */}
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                  <button
+                    key={page}
+                    className={`btn btn-sm ${currentPage === page ? 'btn-primary' : 'btn-outline-secondary'}`}
+                    onClick={() => goToPage(page)}
+                  >
+                    {page}
+                  </button>
+                ))}
+                
+                {/* Next Button */}
+                <button 
+                  className="btn btn-outline-secondary btn-sm"
+                  onClick={goToNext}
+                  disabled={currentPage === totalPages}
+                >
+                  <ChevronRight size={14} />
+                </button>
               </div>
             </div>
           </div>
+        )}
+      </div>
+    </div>
+  </div>
+</div>
         </div>
       </main>
 

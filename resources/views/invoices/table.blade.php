@@ -48,6 +48,119 @@
         border-color: #9b1515;
         color: #9b1515;
     }
+     .pagination-compact {
+            margin: 1rem 0 0 0;
+        }
+        
+        .pagination-compact .pagination {
+            margin-bottom: 0;
+            gap: 2px;
+        }
+        
+        .pagination-compact .page-link {
+            padding: 0.375rem 0.75rem;
+            font-size: 0.875rem;
+            line-height: 1.25;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            color: #6c757d;
+            background-color: #fff;
+            transition: all 0.15s ease-in-out;
+            min-width: 38px;
+            text-align: center;
+        }
+        
+        .pagination-compact .page-link:hover {
+            background-color: #f8f9fa;
+            border-color: #adb5bd;
+            color: #495057;
+            transform: translateY(-1px);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .pagination-compact .page-item.active .page-link {
+            background-color: #0d6efd;
+            border-color: #0d6efd;
+            color: #fff;
+            font-weight: 600;
+            box-shadow: 0 2px 4px rgba(13,110,253,0.25);
+        }
+        
+        .pagination-compact .page-item.disabled .page-link {
+            color: #adb5bd;
+            background-color: #fff;
+            border-color: #dee2e6;
+            cursor: not-allowed;
+        }
+        
+        .pagination-compact .page-item:first-child .page-link,
+        .pagination-compact .page-item:last-child .page-link {
+            padding: 0.375rem 0.5rem;
+            font-weight: 600;
+        }
+        
+        /* Alternative: Minimal Style */
+        .pagination-minimal {
+            margin: 1rem 0 0 0;
+        }
+        
+        .pagination-minimal .pagination {
+            margin-bottom: 0;
+            gap: 1px;
+        }
+        
+        .pagination-minimal .page-link {
+            padding: 0.25rem 0.5rem;
+            font-size: 0.8rem;
+            border: none;
+            border-radius: 4px;
+            color: #6c757d;
+            background-color: transparent;
+            transition: all 0.2s ease;
+            min-width: 32px;
+            text-align: center;
+        }
+        
+        .pagination-minimal .page-link:hover {
+            background-color: #e9ecef;
+            color: #495057;
+        }
+        
+        .pagination-minimal .page-item.active .page-link {
+            background-color: #0d6efd;
+            color: #fff;
+            font-weight: 600;
+        }
+        
+        .pagination-minimal .page-item.disabled .page-link {
+            color: #adb5bd;
+            cursor: not-allowed;
+        }
+        
+        /* Info text styling */
+        .pagination-info {
+            font-size: 0.875rem;
+            color: #6c757d;
+            margin: 0;
+        }
+        
+        /* Responsive adjustments */
+        @media (max-width: 576px) {
+            .pagination-compact .page-link,
+            .pagination-minimal .page-link {
+                padding: 0.25rem 0.4rem;
+                font-size: 0.8rem;
+                min-width: 32px;
+            }
+            
+            .pagination-info {
+                font-size: 0.8rem;
+                text-align: center;
+                margin-top: 0.5rem;
+            }
+        }
+        
+        
 </style>
 </head>
 
@@ -138,7 +251,10 @@
         </tbody>
     </table>
 </div>
-
-<div class="d-flex justify-content-center">
-    {{ $invoices->appends(['status' => request('status')])->links() }}
+<!-- Replace your current pagination div with this -->
+<div class="d-flex justify-content-between align-items-center mt-3">
+    <small class="text-muted">
+        Showing {{ $invoices->firstItem() }} to {{ $invoices->total() }} results
+    </small>
+    {{ $invoices->appends(['status' => request('status')])->links('custom.pagination') }}
 </div>

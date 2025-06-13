@@ -166,14 +166,6 @@
                         </div>
                         <div class="card-body">
                             <div class="row g-3">
-                                <div class="col-md-6">
-                                    <label for="invoice_no" class="form-label fw-semibold">Invoice Number</label>
-                                    <div class="input-group">
-                                        <span class="input-group-text"><i class="fas fa-hashtag"></i></span>
-                                        <input type="text" class="form-control" id="invoice_no" name="invoice_no" placeholder="INV-0001" required>
-                                    </div>
-                                    <div class="invalid-feedback" id="invoice_no-error"></div>
-                                </div>
                                 
                                 <div class="col-md-6">
                                     <label for="date_issued" class="form-label fw-semibold">Date Issued</label>

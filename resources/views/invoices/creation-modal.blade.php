@@ -280,6 +280,13 @@
     <div class="container">
         <div class="mt-4">
             <a href="{{ route('invoices.index') }}" class="btn btn-secondary">
+              @if(isset($task_id))
+<input type="hidden" id="task_id" name="task_id" value="{{ $task_id ?? '' }}">
+
+
+
+@endif
+
                 <i class="bi bi-arrow-left me-1"></i> Back to Invoices
             </a>
         </div>
@@ -658,7 +665,32 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.2.3/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
+     document.addEventListener('DOMContentLoaded', function () {
+        const queryString = window.location.search; 
+        let taskId = null;
+        if (queryString.length > 1) {
+            const param = queryString.substring(1); // "8"
+            if (!isNaN(param)) {
+                taskId = param;
+            }
+        }
+
+        if (taskId !== null) {
+            // Create a hidden input
+            const hiddenInput = document.createElement('input');
+            hiddenInput.type = 'hidden';
+            hiddenInput.name = 'task_id';
+            hiddenInput.value = taskId;
+
+            // Append it to the form
+            const form = document.getElementById('receiptForm');
+            if(form) {
+                form.appendChild(hiddenInput);
+            }
+        }
+    });
     function initInvoiceModalHandlers() {
     $(document).ready(function() {
         console.log("Invoice modal handlers initializing");
@@ -714,65 +746,125 @@
         });
         
         // Function to add a new row with proper structure
-        function addNewRow() {
-            const rowCount = $('.line-item-row').length + 1;
-            const selectedCurrency = $('#currency').val() || '';
-            
-            // Get values from the previous row if it exists
-            let prevDescription = '';
-            let prevCurrency = selectedCurrency;
-            let prevUnitPrice = '0.00';
-            
-            // If there are existing rows, get values from the last one
-            if (rowCount > 1) {
-                const lastRow = $('.line-item-row').last();
-                prevDescription = lastRow.find('input[name="descriptions[]"]').val() || '';
-                prevCurrency = lastRow.find('.item-currency').val() || selectedCurrency;
-                prevUnitPrice = lastRow.find('.unit-price').val() || '0.00';
-            }
-            
-            const newRow = `
-                <tr class="line-item-row" id="row_${rowCount}">
-                    <td>${rowCount}</td>
-                    <td>
-                        <input type="text" class="form-control form-control-sm" name="descriptions[]" placeholder="Enter description" value="${prevDescription}">
-                    </td>
-                    <td>
-                        <select class="form-select form-select-sm item-currency" id="item_currency_${rowCount}" name="item_currencies[]">
-                            <option value="${prevCurrency}">${prevCurrency || 'Select currency'}</option>
-                        </select>
-                    </td>
-                    <td>
-                        <input type="number" step="0.01" class="form-control form-control-sm unit-price" name="unit_prices[]" value="${prevUnitPrice}">
-                    </td>
-                    <td>
-                        <input type="number" class="form-control form-control-sm unit-qty" name="units[]" value="1">
-                    </td>
-                    <td>
-                        <input type="number" step="0.01" class="form-control form-control-sm rate" name="rates[]" value="0.00" readonly>
-                    </td>
-                    <td>
-                        <button type="button" class="btn btn-danger btn-sm remove-row">×</button>
-                    </td>
-                </tr>
-            `;
-            
-            $('#invoice_items').append(newRow);
-            
-            // Initialize select2 for the new row's currency dropdown
-            initializeItemCurrencySelect2($(`#item_currency_${rowCount}`));
-            
-            // Sync the currency from the main dropdown
-            syncItemCurrency($(`#item_currency_${rowCount}`), prevCurrency);
-            
-            // Initialize calculations for the new row
-            calculateRowTotal($(`#row_${rowCount}`));
-            
-            // Update row numbering
-            updateRowNumbers();
-            
-            console.log("New row added:", rowCount);
+       // Add a flag to prevent multiple executions
+
+
+function addNewRow() {
+    // Prevent multiple simultaneous executions
+    if (isAddingRow) {
+        console.log("Already adding a row, skipping...");
+        return;
+    }
+    
+    isAddingRow = true;
+    
+    try {
+        const rowCount = $('.line-item-row').length + 1;
+        const selectedCurrency = $('#currency').val() || '';
+        
+        // Get values from the previous row if it exists
+        let prevDescription = '';
+        let prevCurrency = selectedCurrency;
+        let prevUnitPrice = '0.00';
+        
+        // If there are existing rows, get values from the last one
+        if (rowCount > 1) {
+            const lastRow = $('.line-item-row').last();
+            prevDescription = lastRow.find('input[name="descriptions[]"]').val() || '';
+            prevCurrency = lastRow.find('.item-currency').val() || selectedCurrency;
+            prevUnitPrice = lastRow.find('.unit-price').val() || '0.00';
         }
+        
+        const newRow = `
+            <tr class="line-item-row" id="row_${rowCount}">
+                <td>${rowCount}</td>
+                <td>
+                    <input type="text" class="form-control form-control-sm" name="descriptions[]" placeholder="Enter description" value="${prevDescription}">
+                </td>
+                <td>
+                    <select class="form-select form-select-sm item-currency" id="item_currency_${rowCount}" name="item_currencies[]">
+                        <option value="${prevCurrency}">${prevCurrency || 'Select currency'}</option>
+                    </select>
+                </td>
+                <td>
+                    <input type="number" step="0.01" class="form-control form-control-sm unit-price" name="unit_prices[]" value="${prevUnitPrice}">
+                </td>
+                <td>
+                    <input type="number" class="form-control form-control-sm unit-qty" name="units[]" value="1">
+                </td>
+                <td>
+                    <input type="number" step="0.01" class="form-control form-control-sm rate" name="rates[]" value="0.00" readonly>
+                </td>
+                <td>
+                    <button type="button" class="btn btn-danger btn-sm remove-row">×</button>
+                </td>
+            </tr>
+        `;
+        
+        $('#invoice_items').append(newRow);
+        
+        // Initialize select2 for the new row's currency dropdown
+        initializeItemCurrencySelect2($(`#item_currency_${rowCount}`));
+        
+        // Sync the currency from the main dropdown
+        syncItemCurrency($(`#item_currency_${rowCount}`), prevCurrency);
+        
+        // Initialize calculations for the new row
+        calculateRowTotal($(`#row_${rowCount}`));
+        
+        // Update row numbering
+        updateRowNumbers();
+        
+        console.log("New row added:", rowCount);
+    } finally {
+        // Reset the flag after a short delay to allow DOM updates
+        setTimeout(() => {
+            isAddingRow = false;
+        }, 100);
+    }
+}
+
+// Helper function to initialize Select2 for item currency dropdowns
+function initializeItemCurrencySelect2(element) {
+    if($.fn.select2) {
+        element.select2({
+            width: '100%',
+            dropdownParent: $('#createReceiptModal')
+        });
+    }
+}
+
+// IMPORTANT: Make sure your event binding is done correctly
+// Use this pattern to bind the event handler:
+
+$(document).ready(function() {
+    // Use event delegation and .off() to prevent multiple bindings
+    $(document).off('click', '#add-row-btn').on('click', '#add-row-btn', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        addNewRow();
+    });
+    
+    // Alternative: If you're binding directly to a button
+    // $('#add-row-btn').off('click').on('click', function(e) {
+    //     e.preventDefault();
+    //     e.stopPropagation();
+    //     addNewRow();
+    // });
+});
+
+// If you're initializing the modal/form multiple times, make sure to unbind first:
+function initializeReceiptModal() {
+    // Unbind existing handlers before binding new ones
+    $(document).off('click', '#add-row-btn');
+    
+    // Then bind the new handler
+    $(document).on('click', '#add-row-btn', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        addNewRow();
+    });
+}
         
         // Helper function to initialize Select2 for item currency dropdowns
         function initializeItemCurrencySelect2(element) {
@@ -1495,6 +1587,14 @@ function initInvoiceAndReceiptHandlers() {
         
                     // Create FormData from the form element directly
                     const formData = new FormData(document.getElementById('createReceiptForm'));
+                    const queryString = window.location.search; 
+                    let taskId = null;
+if (queryString.length > 1) {
+    const param = queryString.substring(1); // "8"
+    if (!isNaN(param)) {
+        taskId = param;
+    }
+}
                     const fileInput = document.getElementById('receipt_media');
                     console.log('Files selected:', fileInput?.files?.length || 0);
 
@@ -1506,11 +1606,15 @@ function initInvoiceAndReceiptHandlers() {
         
                     // Add fields that might not be properly captured
                    // Add your existing form data code
-                    formData.append('client_id', $('#client_id').val());
-                    formData.append('invoice_id', $('#invoice_id').val());
-                    formData.append('date_issued', $('#date_issued').val());
-                    formData.append('currency', $('#currency').val());
-                    formData.append('grand_total', $('#grand_total').val());
+                   formData.append('client_id', $('#client_id').val());
+formData.append('invoice_id', $('#invoice_id').val());
+formData.append('date_issued', $('#date_issued').val());
+formData.append('currency', $('#currency').val());
+formData.append('grand_total', $('#grand_total').val());
+console.log('task_id:', $('#task_id').val());
+formData.append('task_id', $('#task_id').val());
+
+
 
                     // Add extra receipt fields
                     if ($('#trip_reference').length) {

@@ -27,4 +27,20 @@ class CompanyAddress extends Model
     ];
 
     public $timestamps = true;
+    // app/Models/CompanyAddress.php
+
+public function getFullAddressAttribute()
+{
+    $parts = array_filter([
+        $this->building_no,
+        $this->street,
+        $this->city,
+        $this->region,
+        $this->postal_code,
+        $this->country,
+    ]);
+
+    return implode(', ', $parts);
+}
+
 }

@@ -154,6 +154,58 @@ class ClientController extends Controller
           }
       }
       
-      
+
+// 1. Add this method to your Controller (e.g., ClientController.php)
+
+public function restore($id)
+{
+    Log::info('Restore method called for client ID: ' . $id);
+    
+    try {
+        $client = Client::onlyTrashed()->findOrFail($id);
+        $client->restore();
+        
+        Log::info('Client restored successfully: ' . $client->client_name);
+        
+        return response()->json([
+            'success' => true,
+            'message' => 'Client "' . $client->client_name . '" has been restored successfully.'
+        ]);
+    } catch (\Exception $e) {
+        Log::error('Error in restore method: ' . $e->getMessage());
+        Log::error($e->getTraceAsString());
+        
+        return response()->json([
+            'success' => false,
+            'message' => 'Error restoring client: ' . $e->getMessage()
+        ], 500);
+    }
+}
+
+public function restoreAll()
+{
+    Log::info('Restore all method called');
+    
+    try {
+        $count = Client::onlyTrashed()->count();
+        Client::onlyTrashed()->restore();
+        
+        Log::info('All clients restored successfully. Count: ' . $count);
+        
+        return response()->json([
+            'success' => true,
+            'message' => $count . ' client(s) have been restored successfully.'
+        ]);
+    } catch (\Exception $e) {
+        Log::error('Error in restore all method: ' . $e->getMessage());
+        Log::error($e->getTraceAsString());
+        
+        
+        return response()->json([
+            'success' => false,
+            'message' => 'Error restoring clients: ' . $e->getMessage()
+        ], 500);
+    }
+}
 
 }

@@ -475,7 +475,13 @@ tr:nth-child(even) {
     @endif
     
     <h5>Document Processing and Air Transport Services</h5>
+<!-- Replace the hardcoded address with this dynamic version -->
+@if($receipt->invoice && $receipt->invoice->companyAddress)
+    <p>{{ $receipt->invoice->companyAddress->full_address }}</p>
+@else
     <p>3F RM 310-A Pair PKGSS Center Ninoy Aquino Ave. NAIA Compound Brg 198, Pasay City 1300 Philippines</p>
+@endif
+
 </div>
     
     <div class="invoice-title">INVOICE</div>

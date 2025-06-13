@@ -174,7 +174,7 @@
         
         .cta-button {
             background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-            color: white;
+            color: white !important;
             border: none;
             padding: 18px 40px;
             font-size: 16px;

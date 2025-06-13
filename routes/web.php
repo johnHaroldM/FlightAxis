@@ -118,7 +118,8 @@ Route::middleware('admin')->group(function () {
     Route::get('/users/{user}/edit', [UserUpdateRoleController::class, 'edit'])->name('users.edit');
     Route::put('/users/{user}', [UserUpdateRoleController::class, 'update'])->name('users.update');
     Route::delete('/users/{user}', [UserUpdateRoleController::class, 'destroy'])->name('users.destroy');
-       Route::post('{id}/restore', [ClientController::class, 'restore'])->name('clients.restore');
+  Route::post('clients/{id}/restore', [ClientController::class, 'restore'])->name('clients.restore');
+
     
     // Restore all trashed clients
     Route::post('restore-all', [ClientController::class, 'restoreAll'])->name('clients.restore-all');

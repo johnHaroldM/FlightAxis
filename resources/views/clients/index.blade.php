@@ -52,7 +52,8 @@
                                 @foreach($clients as $client)
                                     <tr class="table-row">
                                         <td class="table-cell number-cell">{{ $loop->iteration }}</td>
-                                        <td class="table-cell name-cell">{{ $client->client_name }}</td>
+                                     <td class="table-cell name-cell">{{ ucwords($client->client_name) }}</td>
+
                                         <td class="table-cell address-cell">
                                             @if($client->address->count() > 0)
                                                 @foreach($client->address as $address)

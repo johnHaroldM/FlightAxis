@@ -4,149 +4,314 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Account Credentials</title>
-    <style>
+ <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
         body {
-            font-family: Arial, sans-serif;
-            line-height: 1.6;
-            color: #333;
-            max-width: 600px;
-            margin: 0 auto;
-            padding: 20px;
-            background-color: #f4f4f4;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
         }
+        
         .container {
-            background-color: white;
-            padding: 30px;
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            max-width: 800px;
+            margin: 0 auto;
+            animation: slideUp 0.6s ease-out;
         }
+        
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
         .header {
             text-align: center;
+            margin-bottom: 40px;
+        }
+        
+        .logo-img {
+            height: 175px;
+            width: auto;
+            margin: 0 auto 30px;
+            display: block;
+        }
+        
+        .success-title {
+            font-size: 18px;
+            color: #64748b;
             margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 2px solid #007bff;
+            font-weight: 400;
         }
-        .header h1 {
-            color: #007bff;
-            margin: 0;
+        
+        .greeting {
+            font-size: 18px;
+            color: #1e293b;
+            margin-bottom: 20px;
         }
-        .credentials-box {
-            background-color: #f8f9fa;
-            border: 1px solid #dee2e6;
-            border-radius: 8px;
-            padding: 20px;
-            margin: 20px 0;
+        
+        .greeting .name {
+            color: #3b82f6;
+            font-weight: 600;
         }
-        .credential-item {
-            margin: 10px 0;
-            padding: 10px;
-            background-color: white;
-            border-radius: 5px;
-            border-left: 4px solid #007bff;
+        
+        .subtitle {
+            color: #64748b;
+            font-size: 16px;
+            line-height: 1.5;
+            margin-bottom: 40px;
         }
-        .credential-label {
-            font-weight: bold;
-            color: #495057;
-            display: inline-block;
-            width: 100px;
+        
+        .account-section {
+            background: white;
+            border-radius: 16px;
+            padding: 40px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 20px rgba(59, 130, 246, 0.1);
+            border: 1px solid #e2e8f0;
         }
-        .credential-value {
-            color: #007bff;
-            font-family: 'Courier New', monospace;
-            font-size: 14px;
-            background-color: #e9ecef;
-            padding: 2px 6px;
-            border-radius: 3px;
-        }
-        .warning {
-            background-color: #fff3cd;
-            border: 1px solid #ffeaa7;
-            color: #856404;
-            padding: 15px;
-            border-radius: 5px;
-            margin: 20px 0;
-        }
-        .footer {
-            margin-top: 30px;
-            padding-top: 20px;
-            border-top: 1px solid #dee2e6;
+        
+        .section-title {
+            color: #3b82f6;
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 30px;
             text-align: center;
-            color: #6c757d;
+        }
+        
+        .info-item {
+            margin-bottom: 25px;
+        }
+        
+        .info-item:last-child {
+            margin-bottom: 0;
+        }
+        
+        .info-label {
             font-size: 14px;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
         }
-        .button {
-            display: inline-block;
-            background-color: #007bff;
-            color: white;
-            padding: 12px 24px;
-            text-decoration: none;
-            border-radius: 5px;
-            margin: 20px 0;
+        
+        .info-value {
+            background: #dbeafe;
+            border: none;
+            padding: 15px 20px;
+            border-radius: 8px;
+            width: 100%;
+            font-size: 16px;
+            color: #1e40af;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            display: block;
+        }
+        
+        .info-value:hover {
+            background: #bfdbfe;
+            transform: translateY(-1px);
+        }
+        
+        .password-field .info-value {
+            font-family: monospace;
+            letter-spacing: 1px;
+        }
+        
+        .security-notice {
+            background: white;
+            border: 2px solid #fbbf24;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 15px rgba(251, 191, 36, 0.1);
+        }
+        
+        .security-title {
+            color: #92400e;
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .security-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+        
+        .security-list li {
+            color: #92400e;
+            font-size: 14px;
+            line-height: 1.6;
+            margin-bottom: 8px;
+            padding-left: 20px;
+            position: relative;
+        }
+        
+        .security-list li::before {
+            content: '•';
+            position: absolute;
+            left: 0;
+            color: #f59e0b;
             font-weight: bold;
+            font-size: 16px;
         }
-        .button:hover {
-            background-color: #0056b3;
+        
+        .cta-button {
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+            color: white;
+            border: none;
+            padding: 18px 40px;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+            display: block;
+            margin: 0 auto 40px;
+            min-width: 200px;
+            text-decoration: none;
+            text-align: center;
+        }
+        
+        .cta-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(59, 130, 246, 0.6);
+        }
+        
+        .cta-button:active {
+            transform: translateY(0);
+        }
+        
+        .footer {
+            text-align: center;
+            margin-top: 40px;
+        }
+        
+        .footer p {
+            font-size: 14px;
+            color: #64748b;
+            margin-bottom: 8px;
+            line-height: 1.5;
+        }
+        
+        .footer .copyright {
+            font-size: 13px;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+        
+        @media (max-width: 640px) {
+            body {
+                padding: 20px 15px;
+            }
+            
+            .account-section {
+                padding: 25px 20px;
+            }
+            
+            .security-notice {
+                padding: 20px;
+            }
+            
+            .info-value {
+                padding: 12px 15px;
+                font-size: 15px;
+            }
+            
+            .cta-button {
+                padding: 16px 32px;
+                width: 100%;
+            }
         }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="header">
-            <h1>Welcome to {{ config('app.name') }}!</h1>
-            <p>Your account has been successfully created</p>
-        </div>
-
-        <p>Hello <strong>{{ $user->name }}</strong>,</p>
-
-        <p>Your user account has been created successfully. Below are your account credentials:</p>
-
-        <div class="credentials-box">
-            <h3>Account Information</h3>
+             <img src="{{ asset('img/FlightAxis11.png') }}" alt="Logo" class="logo-img">
             
-            <div class="credential-item">
-                <span class="credential-label">Name:</span>
-                <span class="credential-value">{{ $user->name }}</span>
+            <div class="success-title">
+                Your account has been successfully created
             </div>
-
-            <div class="credential-item">
-                <span class="credential-label">Username:</span>
-                <span class="credential-value">{{ $user->username }}</span>
+            
+            <div class="greeting">
+                Hello <span class="name">{{ $user->name }}</span>,
             </div>
-
-            <div class="credential-item">
-                <span class="credential-label">Email:</span>
-                <span class="credential-value">{{ $user->email }}</span>
+            
+            <div class="subtitle">
+                Your user account has been created successfully. Below are your account credentials:
             </div>
-
-            <div class="credential-item">
-                <span class="credential-label">Password:</span>
-                <span class="credential-value">{{ $plainPassword }}</span>
+        </div>
+        
+        <div class="account-section">
+            <h2 class="section-title">Account Information</h2>
+            
+            <div class="info-item">
+                <div class="info-label">Name:</div>
+                <div class="info-value">{{ $user->name }}</div>
             </div>
-
+            
+            <div class="info-item">
+                <div class="info-label">Username:</div>
+                <div class="info-value">{{ $user->username }}</div>
+            </div>
+            
+            <div class="info-item">
+                <div class="info-label">Email:</div>
+                <div class="info-value">{{ $user->email }}</div>
+            </div>
+            
+            <div class="info-item password-field">
+                <div class="info-label">Password:</div>
+                <div class="info-value">{{ $plainPassword }}</div>
+            </div>
+            
             @if($user->role)
-            <div class="credential-item">
-                <span class="credential-label">Role:</span>
-                <span class="credential-value">{{ $user->role->name ?? 'User' }}</span>
+            <div class="info-item">
+                <div class="info-label">Role:</div>
+                <div class="info-value">{{ $user->role->name ?? 'User' }}</div>
             </div>
             @endif
         </div>
-
-        <div class="warning">
-            <strong>Important Security Notice:</strong>
-            <ul>
+        
+        <div class="security-notice">
+            <div class="security-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/>
+                </svg>
+                Important Security Notice:
+            </div>
+            <ul class="security-list">
                 <li>Please change your password after your first login</li>
                 <li>Keep your credentials secure and do not share them with others</li>
                 <li>This email contains sensitive information - please delete it after noting your credentials</li>
             </ul>
         </div>
-
-        <div style="text-align: center;">
-            <a href="{{ config('app.url') }}/login" class="button">Login to Your Account</a>
-        </div>
-
+        
+        <a href="{{ config('app.url') }}/login" class="cta-button">
+            Login to Your Account
+        </a>
+        
         <div class="footer">
             <p>If you have any questions or need assistance, please contact our support team.</p>
-            <p>&copy; {{ date('Y') }} {{ config('app.name') }}. All rights reserved.</p>
+            <p class="copyright">&copy; {{ date('Y') }} {{ config('app.name') }}. All rights reserved.</p>
         </div>
     </div>
 </body>

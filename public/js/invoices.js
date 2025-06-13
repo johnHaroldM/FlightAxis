@@ -52,8 +52,8 @@ $(document).ready(function () {
 
 
 
-$(document).ready(function() {
-    fetch('https://restcountries.com/v3.1/all')
+$(document).ready(function () {
+    fetch('https://restcountries.com/v3.1/all?fields=currencies')
         .then(response => response.json())
         .then(data => {
             const currencySelect = $('#currency');
@@ -67,34 +67,26 @@ $(document).ready(function() {
 
             const sortedCurrencies = [...currencies].sort();
 
-            // Populate the dropdown with currency options
             sortedCurrencies.forEach(code => {
                 const option = new Option(code, code, false, false);
                 currencySelect.append(option);
             });
 
-            // Initialize select2 with a completely custom dropdown position
             currencySelect.select2({
                 width: '100%',
-                // Remove any positioning options
                 dropdownParent: null
             });
-            
-            // Completely override the dropdown positioning
-            currencySelect.on('select2:opening', function() {
-                // Prevent the default positioning behavior
+
+            currencySelect.on('select2:opening', function () {
                 $('.select2-dropdown').remove();
             });
-            
-            currencySelect.on('select2:open', function() {
-                // Wait for Select2 to create the dropdown
-                setTimeout(function() {
-                    // Get the position of the select element
+
+            currencySelect.on('select2:open', function () {
+                setTimeout(function () {
                     const selectPos = currencySelect.offset();
                     const selectHeight = currencySelect.outerHeight();
                     const selectWidth = currencySelect.outerWidth();
-                    
-                    // Force the dropdown to be below the select
+
                     $('.select2-dropdown')
                         .css({
                             'position': 'fixed',
@@ -112,6 +104,7 @@ $(document).ready(function() {
         })
         .catch(error => console.error('Error loading currencies:', error));
 });
+
 $(document).ready(function () {
     console.log('📦 invoices.js loaded');
 

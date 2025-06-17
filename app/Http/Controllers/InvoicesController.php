@@ -1159,18 +1159,19 @@ try {
     ]);
 
     // ✅ Log the activity
-    Activity::create([
-        'user_id' => session('id'), // or auth()->id() if you use Laravel auth
-        'type' => 'receipt',
-        'action' => 'generate_pdf',
-        'description' => 'Generated PDF for receipt #' . $receipt->id,
-        'metadata' => [
-            'receipt_id' => $receipt->id,
-            'file_name' => $fileName,
-            'version' => $nextVersion,
-            'invoice_no' => $invoiceNo
-        ]
-    ]);
+   Activity::create([
+    'user_id' => auth()->id(), // ✅ Proper key-value format
+    'type' => 'receipt',
+    'action' => 'generate_pdf',
+    'description' => 'Generated PDF for receipt #' . $receipt->id,
+    'metadata' => [
+        'receipt_id' => $receipt->id,
+        'file_name' => $fileName,
+        'version' => $nextVersion,
+        'invoice_no' => $invoiceNo
+    ]
+]);
+
 
     Log::info("PDF generated and new record saved for receipt ID: $receiptId, file: $fileName");
 

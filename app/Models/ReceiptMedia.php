@@ -14,7 +14,8 @@ class ReceiptMedia extends Model
     
     protected $fillable = [
         'receipt_media',
-        'receipt_id'
+        'receipt_id',
+        'description'
     ];
 
     public function receipt()

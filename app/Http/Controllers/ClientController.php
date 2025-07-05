@@ -154,6 +154,19 @@ class ClientController extends Controller
           }
       }
       
+public function forceDelete($id)
+{
+    $client = Client::onlyTrashed()->findOrFail($id);
+
+    // Check if client has any invoices before force deleting
+    if ($client->invoices()->count() > 0) {
+        return back()->with('error', 'Cannot permanently delete client with existing invoices.');
+    }
+
+    $client->forceDelete();
+
+    return back()->with('success', 'Client permanently deleted.');
+}
 
 // 1. Add this method to your Controller (e.g., ClientController.php)
 

@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Mail;
 use App\Mail\UserCredentials;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
+Route::get('/test', function () {
+    return 'Laravel routing is working!';
+});
 
 
 Route::get('/', function () {
@@ -100,6 +103,24 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/services-breakdown', [DashboardController::class, 'getCategoryBreakdown'])->name('services.breakdown');
     Route::resource('bank-accounts', BankAccountController::class);
 
+
+
+// Soft delete PDF file
+    Route::delete('/pdf/{receiptFileId}/delete', [InvoicesController::class, 'deletePDF'])->name('pdf.delete');
+
+    // Restore soft deleted PDF file
+    Route::post('/pdf/{receiptFileId}/restore', [InvoicesController::class, 'restorePDF'])->name('pdf.restore');
+
+    // Permanently delete PDF file
+    Route::delete('/pdf/{receiptFileId}/force-delete', [InvoicesController::class, 'forceDeletePDF'])->name('pdf.force-delete');
+
+    // Get all PDFs including trashed ones
+    Route::get('/pdf/all/{receiptId}', [InvoicesController::class, 'getAllPDFs'])->name('pdf.all');
+    Route::delete('/pdf/bulk-delete', [InvoicesController::class, 'bulkDeletePDFs'])->name('pdf.bulk-delete');
+    Route::delete('/pdf/empty-trash', [InvoicesController::class, 'emptyTrash'])->name('pdf.empty-trash');
+    // Get only trashed PDFs
+    Route::get('/pdf/trashed/{receiptId}', [InvoicesController::class, 'getTrashedPDFs'])->name('pdf.trashed');
+    
 });
 
 Route::middleware('admin')->group(function () {
@@ -126,6 +147,9 @@ Route::middleware('admin')->group(function () {
     
     // Your existing trashed route
     Route::get('trashed', [ClientController::class, 'trashed'])->name('clients.trashed');
+    Route::delete('clients/trashed/{id}', [ClientController::class, 'forceDelete'])->name('clients.forceDelete');
+    Route::delete('clients/{client}', [ClientController::class, 'destroy'])->name('clients.destroy');
+
     // AJAX routes
     Route::put('/users/{user}/role', [UserUpdateRoleController::class, 'updateRole'])->name('users.update-role');
     Route::get('/users/generate-password', [UserUpdateRoleController::class, 'generatePassword'])->name('users.generate-password');

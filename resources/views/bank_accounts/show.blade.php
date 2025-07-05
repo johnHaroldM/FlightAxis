@@ -49,19 +49,7 @@
                         </tbody>
                     </table>
 
-                    @if($bankAccount->invoices->count() > 0)
-                        <div class="mt-4">
-                            <h5>Used in {{ $bankAccount->invoices->count() }} invoice(s)</h5>
-                            <ul class="list-group">
-                                @foreach($bankAccount->invoices as $invoice)
-                                    <li class="list-group-item d-flex justify-content-between align-items-center">
-                                        Invoice #{{ $invoice->invoice_number }}
-                                        <span class="badge bg-primary rounded-pill">{{ $invoice->created_at->format('F d, Y') }}</span>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    @endif
+                   
 
                     <div class="mt-4">
                         <form action="{{ route('bank-accounts.destroy', $bankAccount) }}" method="POST" onsubmit="return confirm('Are you sure you want to delete this bank account?');">

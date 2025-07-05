@@ -246,32 +246,40 @@
 });
 
 
-        fetch('https://restcountries.com/v3.1/all')
-            .then(response => response.json())
-            .then(countries => {
-                countries.sort((a, b) => a.name.common.localeCompare(b.name.common));
-                countries.forEach(country => {
-                    const option = new Option(country.name.common, country.name.common);
-                    countrySelect.append(option);
-                });
-
-                const oldValue = "{{ old('country') }}";
-                if (oldValue) {
-                    countrySelect.val(oldValue).trigger('change');
-                }
-
-                loadingIndicator.addClass('d-none');
-            })
-            .catch(error => {
-                console.error('Error fetching countries:', error);
-                const fallback = ["United States", "Canada", "United Kingdom", "Australia", "Germany", "France", "Japan", "China", "India", "Brazil"];
-                fallback.forEach(country => {
-                    const option = new Option(country, country);
-                    countrySelect.append(option);
-                });
-                countrySelect.after('<div class="text-danger mt-1"><small>Could not load all countries. Showing common countries only.</small></div>');
-                loadingIndicator.addClass('d-none');
-            });
+       fetch('https://restcountries.com/v3.1/all?fields=name')
+    .then(response => {
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        return response.json();
+    })
+    .then(countries => {
+        // Verify we received an array
+        if (!Array.isArray(countries)) {
+            throw new Error('Invalid response format');
+        }
+        
+        countries.sort((a, b) => a.name.common.localeCompare(b.name.common));
+        countries.forEach(country => {
+            const option = new Option(country.name.common, country.name.common);
+            countrySelect.append(option);
+        });
+        const oldValue = "{{ old('country') }}";
+        if (oldValue) {
+            countrySelect.val(oldValue).trigger('change');
+        }
+        loadingIndicator.addClass('d-none');
+    })
+    .catch(error => {
+        console.error('Error fetching countries:', error);
+        const fallback = ["United States", "Canada", "United Kingdom", "Australia", "Germany", "France", "Japan", "China", "India", "Brazil"];
+        fallback.forEach(country => {
+            const option = new Option(country, country);
+            countrySelect.append(option);
+        });
+        countrySelect.after('<div class="text-danger mt-1"><small>Could not load all countries. Showing common countries only.</small></div>');
+        loadingIndicator.addClass('d-none');
+    });
     });
     </script>
 @endpush

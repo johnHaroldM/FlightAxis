@@ -64,33 +64,9 @@
                                                     <a href="{{ route('bank-accounts.edit', $account) }}" class="btn btn-sm btn-outline-primary" data-bs-toggle="tooltip" title="Edit Account">
                                                         <i class="fas fa-edit"></i>
                                                     </a>
-                                                    <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal{{ $account->id }}" data-bs-toggle="tooltip" title="Delete Account">
+                                                    <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal{{ $account->id }}" title="Delete Account">
                                                         <i class="fas fa-trash-alt"></i>
                                                     </button>
-                                                </div>
-                                                
-                                                <!-- Delete Modal -->
-                                                <div class="modal fade" id="deleteModal{{ $account->id }}" tabindex="-1" aria-labelledby="deleteModalLabel{{ $account->id }}" aria-hidden="true">
-                                                    <div class="modal-dialog modal-dialog-centered">
-                                                        <div class="modal-content">
-                                                            <div class="modal-header">
-                                                                <h5 class="modal-title" id="deleteModalLabel{{ $account->id }}">Confirm Deletion</h5>
-                                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                                            </div>
-                                                            <div class="modal-body text-start">
-                                                                <p>Are you sure you want to delete the bank account <strong>{{ $account->account_name }}</strong> at <strong>{{ $account->bank_name }}</strong>?</p>
-                                                                <p class="text-danger mb-0"><small>This action cannot be undone.</small></p>
-                                                            </div>
-                                                            <div class="modal-footer">
-                                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                                                <form action="{{ route('bank-accounts.destroy', $account) }}" method="POST" style="display: inline;">
-                                                                    @csrf
-                                                                    @method('DELETE')
-                                                                    <button type="submit" class="btn btn-danger">Delete Account</button>
-                                                                </form>
-                                                            </div>
-                                                        </div>
-                                                    </div>
                                                 </div>
                                             </td>
                                         </tr>
@@ -120,10 +96,38 @@
     </div>
 </div>
 
+<!-- Delete Modals (moved outside the loop) -->
+@if(count($bankAccounts) > 0)
+    @foreach($bankAccounts as $account)
+        <div class="modal fade" id="deleteModal{{ $account->id }}" tabindex="-1" aria-labelledby="deleteModalLabel{{ $account->id }}" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="deleteModalLabel{{ $account->id }}">Confirm Deletion</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body text-start">
+                        <p>Are you sure you want to delete the bank account <strong>{{ $account->account_name }}</strong> at <strong>{{ $account->bank_name }}</strong>?</p>
+                        <p class="text-danger mb-0"><small>This action cannot be undone.</small></p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <form action="{{ route('bank-accounts.destroy', $account) }}" method="POST" style="display: inline;">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="btn btn-danger">Delete Account</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endforeach
+@endif
+
 @push('scripts')
 <script>
-    // Initialize tooltips
     document.addEventListener('DOMContentLoaded', function() {
+        // Initialize tooltips
         var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
         var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
             return new bootstrap.Tooltip(tooltipTriggerEl)
@@ -133,10 +137,29 @@
         setTimeout(function() {
             var alerts = document.querySelectorAll('.alert');
             alerts.forEach(function(alert) {
-                var bsAlert = new bootstrap.Alert(alert);
-                bsAlert.close();
+                if (alert && !alert.classList.contains('fade')) {
+                    var bsAlert = new bootstrap.Alert(alert);
+                    bsAlert.close();
+                }
             });
         }, 5000);
+
+        // Handle modal cleanup to prevent glitches
+        var modals = document.querySelectorAll('.modal');
+        modals.forEach(function(modal) {
+            modal.addEventListener('hidden.bs.modal', function () {
+                // Remove any lingering backdrop
+                var backdrops = document.querySelectorAll('.modal-backdrop');
+                backdrops.forEach(function(backdrop) {
+                    backdrop.remove();
+                });
+                
+                // Reset body classes and styles
+                document.body.classList.remove('modal-open');
+                document.body.style.overflow = '';
+                document.body.style.paddingRight = '';
+            });
+        });
     });
 </script>
 @endpush

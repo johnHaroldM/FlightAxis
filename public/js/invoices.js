@@ -629,6 +629,93 @@ function showAlert(type, message) {
         }, 3000);
     }
 }
+$(document).ready(function() {
+    // Handle gross month date picker change
+    $(document).on('change', '.gross-month-select', function() {
+        const invoiceId = $(this).data('id');
+        const grossMonth = $(this).val();
+        const $input = $(this);
+        
+        if (!grossMonth) {
+            return;
+        }
+
+        // Show loading state
+        $input.prop('disabled', true);
+        
+        // Optional: Show loading indicator
+        const originalBg = $input.css('background-color');
+        $input.css('background-color', '#f8f9fa');
+
+        $.ajax({
+            url: `/invoices/${invoiceId}/update-gross-month`,
+            method: 'POST',
+            data: {
+                gross_month: grossMonth,
+                _token: $('meta[name="csrf-token"]').attr('content')
+            },
+            success: function(response) {
+                if (response.success) {
+                    // Show success message
+                    showNotification('success', response.message);
+                    
+                    // Optional: Update any display elements
+                    if (response.data && response.data.formatted_date) {
+                        $(`[data-invoice-gross-month="${invoiceId}"]`).text(response.data.formatted_date);
+                    }
+                } else {
+                    showNotification('error', response.message || 'Failed to update gross month');
+                    // Revert the input value if needed
+                }
+            },
+            error: function(xhr) {
+                let errorMessage = 'Failed to update gross month';
+                
+                if (xhr.status === 422) {
+                    // Validation errors
+                    const errors = xhr.responseJSON.errors;
+                    if (errors && errors.gross_month) {
+                        errorMessage = errors.gross_month[0];
+                    }
+                } else if (xhr.responseJSON && xhr.responseJSON.message) {
+                    errorMessage = xhr.responseJSON.message;
+                }
+                
+                showNotification('error', errorMessage);
+                console.error('Error updating gross month:', xhr);
+            },
+            complete: function() {
+                // Restore input state
+                $input.prop('disabled', false);
+                $input.css('background-color', originalBg);
+            }
+        });
+    });
+
+    // Notification helper function
+    function showNotification(type, message) {
+        // Using toastr (if available)
+        if (typeof toastr !== 'undefined') {
+            toastr[type](message);
+            return;
+        }
+        
+        // Using SweetAlert (if available)
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: type === 'success' ? 'success' : 'error',
+                title: type === 'success' ? 'Success!' : 'Error!',
+                text: message,
+                timer: 3000,
+                showConfirmButton: false
+            });
+            return;
+        }
+        
+        // Fallback to alert
+        alert(message);
+    }
+});
 /* Add this to your JS file or in a script tag
 $(document).ready(function() {
     // Event listener for the view invoice button

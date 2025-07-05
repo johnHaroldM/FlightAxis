@@ -238,21 +238,7 @@
                                     <label for="gross_month" class="form-label fw-semibold">Gross Month</label>
                                     <div class="input-group">
                                         <span class="input-group-text"><i class="fas fa-calendar-check"></i></span>
-                                        <select class="form-select" id="gross_month" name="gross_month" required>
-                                            <option value="">Select Month</option>
-                                            <option value="January">January</option>
-                                            <option value="February">February</option>
-                                            <option value="March">March</option>
-                                            <option value="April">April</option>
-                                            <option value="May">May</option>
-                                            <option value="June">June</option>
-                                            <option value="July">July</option>
-                                            <option value="August">August</option>
-                                            <option value="September">September</option>
-                                            <option value="October">October</option>
-                                            <option value="November">November</option>
-                                            <option value="December">December</option>
-                                        </select>
+                                        <input type="month" class="form-control" id="gross_month" name="gross_month" required>
                                     </div>
                                     <div class="invalid-feedback" id="gross_month-error"></div>
                                 </div>

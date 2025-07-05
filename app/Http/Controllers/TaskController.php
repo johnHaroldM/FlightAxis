@@ -194,6 +194,18 @@ public function getMyTasks()
             ], 500);
         }
     }
+public function destroy(Task $task)
+{
+    try {
+        $task->delete(); // 👈 Soft delete
+
+        return redirect()->route('tasks.index')
+            ->with('success', 'Task moved to trash successfully.');
+    } catch (\Exception $e) {
+        return redirect()->back()
+            ->with('error', 'Failed to delete the task. Please try again.');
+    }
+}
 
     // API: Update task status
     public function updateTaskStatus(Request $request, $id)

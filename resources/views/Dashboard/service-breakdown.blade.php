@@ -291,7 +291,7 @@
                                     const value = context.raw || 0;
                                     const total = context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
                                     const percentage = Math.round((value / total) * 100);
-                                    return [`${label}: ₱${value.toLocaleString()}`, `${percentage}% of total`];
+                                    return [`${label}: $${value.toLocaleString()}`, `${percentage}% of total`];
                                 }
                             }
                         }
@@ -351,7 +351,7 @@
                                 ${item.name}
                             </div>
                         </td>
-                        <td class="text-end font-weight-bold">₱${item.amount.toLocaleString()}</td>
+                        <td class="text-end font-weight-bold">$${item.amount.toLocaleString()}</td>
                         <td class="text-end">${percentage}%</td>
                     </tr>
                 `;
@@ -368,10 +368,10 @@
         
         function updateSummaryStats() {
     if (serviceData.length === 0) {
-        document.getElementById('total-revenue').textContent = '₱0';
+        document.getElementById('total-revenue').textContent = '$0';
         document.getElementById('top-service').textContent = 'None';
         document.getElementById('service-count').textContent = '0';
-        document.getElementById('average-revenue').textContent = '₱0';
+        document.getElementById('average-revenue').textContent = '$0';
         return;
     }
     
@@ -383,7 +383,7 @@
     const averageRevenue = totalRevenue / serviceCount;
     
     document.getElementById('total-revenue').innerHTML = `
-        ₱${totalRevenue.toLocaleString('en-PH', {
+        $${totalRevenue.toLocaleString('en-PH', {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2
         })}
@@ -392,7 +392,7 @@
     document.getElementById('top-service').textContent = topService;
     document.getElementById('service-count').textContent = serviceCount;
     document.getElementById('average-revenue').innerHTML = `
-        ₱${Math.round(averageRevenue).toLocaleString()}
+        $${Math.round(averageRevenue).toLocaleString()}
         <small class="d-block text-muted" style="font-size: 0.7rem;">Before deductions</small>
     `;
 }
@@ -411,10 +411,10 @@
                 </div>
             `;
             
-            document.getElementById('total-revenue').textContent = '₱0';
+            document.getElementById('total-revenue').textContent = '$0';
             document.getElementById('top-service').textContent = 'None';
             document.getElementById('service-count').textContent = '0';
-            document.getElementById('average-revenue').textContent = '₱0';
+            document.getElementById('average-revenue').textContent = '$0';
         }
         
         function showErrorMessage(error) {

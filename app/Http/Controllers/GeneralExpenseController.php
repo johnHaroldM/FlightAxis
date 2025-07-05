@@ -39,7 +39,7 @@ class GeneralExpenseController extends Controller
                 
             $totalAmount = $baseQuery->sum('amount');
             
-            return view('expenses.index', compact('monthExpenses', 'totalAmount', 'availableYears'));
+            return view('Expenses.index', compact('monthExpenses', 'totalAmount', 'availableYears'));
         } 
         elseif ($year) {
             // Show monthly summary for selected year
@@ -54,7 +54,7 @@ class GeneralExpenseController extends Controller
                 ->whereYear('date', $year)
                 ->sum('amount');
             
-            return view('expenses.index', compact('monthlyExpenses', 'totalAmount', 'availableYears'));
+            return view('Expenses.index', compact('monthlyExpenses', 'totalAmount', 'availableYears'));
         }
         else {
             // Show yearly summary
@@ -71,7 +71,7 @@ class GeneralExpenseController extends Controller
                 ->distinct('category')
                 ->pluck('category');
             
-            return view('expenses.index', compact('yearlyExpenses', 'totalAmount', 'availableYears', 'categories'));
+            return view('Expenses.index', compact('yearlyExpenses', 'totalAmount', 'availableYears', 'categories'));
         }
     }
 
@@ -83,7 +83,7 @@ class GeneralExpenseController extends Controller
     public function create()
     {
         $categories = GeneralExpenses::distinct('category')->pluck('category');
-        return view('expenses.create', compact('categories'));
+        return view('Expenses.create', compact('categories'));
     }
 
     /**

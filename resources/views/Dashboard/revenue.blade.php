@@ -31,7 +31,7 @@
                         <div class="col mr-2">
                             <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
                                 Total Revenue</div>
-                            <div class="h4 mb-0 font-weight-bold text-gray-800" id="total-revenue">₱0</div>
+                            <div class="h4 mb-0 font-weight-bold text-gray-800" id="total-revenue">$0</div>
                         </div>
                         <div class="col-auto">
                             <i class="bi bi-currency-dollar fa-2x text-gray-300"></i>
@@ -48,7 +48,7 @@
                         <div class="col mr-2">
                             <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">
                                 Total Expenses</div>
-                            <div class="h4 mb-0 font-weight-bold text-gray-800" id="total-expenses">₱0</div>
+                            <div class="h4 mb-0 font-weight-bold text-gray-800" id="total-expenses">$0</div>
                         </div>
                         <div class="col-auto">
                             <i class="bi bi-cash-stack fa-2x text-gray-300"></i>
@@ -65,7 +65,7 @@
                         <div class="col mr-2">
                             <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
                                 Net Profit</div>
-                            <div class="h4 mb-0 font-weight-bold text-gray-800" id="total-net">₱0</div>
+                            <div class="h4 mb-0 font-weight-bold text-gray-800" id="total-net">$0</div>
                         </div>
                         <div class="col-auto">
                             <i class="bi bi-graph-up-arrow fa-2x text-gray-300"></i>
@@ -381,7 +381,7 @@ function renderRevenueChart(data) {
                         fontSize: '12px',
                         fontFamily: "'Nunito', sans-serif"
                     },
-                    formatter: value => '₱' + value.toLocaleString()
+                    formatter: value => '$' + value.toLocaleString()
                 }
             },
             tooltip: {
@@ -516,7 +516,7 @@ function renderMonthlyBreakdown(data) {
 
 // Function to export table data to CSV
 function exportTableToCSV() {
-    const rows = [['Month', 'Revenue (₱)', 'Expenses (₱)', 'Net (₱)']];
+    const rows = [['Month', 'Revenue ($)', 'Expenses ($)', 'Net ($)']];
     document.querySelectorAll('#monthly-breakdown tr').forEach(tr => {
         const row = Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim());
         if (row.length) rows.push(row);

@@ -227,52 +227,93 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.1.0-beta.1/js/select2.min.js"></script>
 
     <!-- Custom script -->
-    <script>
-    $(document).ready(function () {
-        const countrySelect = $('#country');
-        const loadingIndicator = $('#country-loading');
+ <script>
+$(document).ready(function () {
+    const countrySelect = $('#country');
+    const loadingIndicator = $('#country-loading');
 
-        loadingIndicator.removeClass('d-none');
+    loadingIndicator.removeClass('d-none');
 
-        $('.country-select').select2({
-    placeholder: "Select a country",
-    allowClear: true,
-    dropdownParent: $('#country-wrapper')
-});
-
-
-        fetch('https://restcountries.com/v3.1/all')
-            .then(response => response.json())
-            .then(countries => {
-                countries.sort((a, b) => a.name.common.localeCompare(b.name.common));
-                countries.forEach(country => {
-                    const option = new Option(country.name.common, country.name.common);
-                    countrySelect.append(option);
-                });
-
-                const oldValue = "{{ old('country') }}";
-                if (oldValue) {
-                    countrySelect.val(oldValue).trigger('change');
-                }
-
-                loadingIndicator.addClass('d-none');
-            })
-            .catch(error => {
-                console.error('Error fetching countries:', error);
-                const fallback = ["United States", "Canada", "United Kingdom", "Australia", "Germany", "France", "Japan", "China", "India", "Brazil"];
-                fallback.forEach(country => {
-                    const option = new Option(country, country);
-                    countrySelect.append(option);
-                });
-                countrySelect.after('<div class="text-danger mt-1"><small>Could not load all countries. Showing common countries only.</small></div>');
-                loadingIndicator.addClass('d-none');
-            });
+    // Initialize Select2 dropdown
+    countrySelect.select2({
+        placeholder: "Select a country",
+        allowClear: true,
+        dropdownParent: $('#country-wrapper')
     });
-    </script>
+
+    // Fetch country list with only names
+// Option 1: Try with different field specification
+fetch('https://restcountries.com/v3.1/all?fields=name')
+  .then(response => {
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    return response.json();
+  })
+  .then(data => {
+    // Check if data is an array
+    if (!Array.isArray(data)) {
+      console.error('API returned:', data);
+      throw new Error('Invalid response format - not an array');
+    }
+    
+    const countries = data;
+    countries.sort((a, b) => a.name.common.localeCompare(b.name.common));
+    countries.forEach(country => {
+      const option = new Option(country.name.common, country.name.common);
+      countrySelect.append(option);
+    });
+    
+    const oldValue = "";
+    if (oldValue) {
+      countrySelect.val(oldValue).trigger('change');
+    }
+    loadingIndicator.addClass('d-none');
+  })
+  .catch(error => {
+    console.error('Primary API failed:', error);
+    
+    // Fallback: Try without fields parameter (older API version)
+    fetch('https://restcountries.com/v2/all?fields=name')
+      .then(response => response.json())
+      .then(countries => {
+        if (Array.isArray(countries)) {
+          countries.sort((a, b) => a.name.localeCompare(b.name));
+          countries.forEach(country => {
+            const option = new Option(country.name, country.name);
+            countrySelect.append(option);
+          });
+          loadingIndicator.addClass('d-none');
+          return;
+        }
+        throw new Error('Fallback API also failed');
+      })
+      .catch(fallbackError => {
+        console.error('Fallback API also failed:', fallbackError);
+        
+        // Final fallback: Use hardcoded list
+        const fallbackCountries = [
+          "Afghanistan", "Albania", "Algeria", "Argentina", "Australia", "Austria",
+          "Bangladesh", "Belgium", "Brazil", "Canada", "Chile", "China", "Colombia",
+          "Denmark", "Egypt", "Finland", "France", "Germany", "Ghana", "Greece",
+          "India", "Indonesia", "Iran", "Iraq", "Ireland", "Israel", "Italy",
+          "Japan", "Jordan", "Kenya", "Malaysia", "Mexico", "Netherlands", "Nigeria",
+          "Norway", "Pakistan", "Philippines", "Poland", "Portugal", "Russia",
+          "Saudi Arabia", "South Africa", "South Korea", "Spain", "Sweden", "Switzerland",
+          "Thailand", "Turkey", "Ukraine", "United Arab Emirates", "United Kingdom", "United States", "Vietnam"
+        ];
+        
+        fallbackCountries.forEach(country => {
+          const option = new Option(country, country);
+          countrySelect.append(option);
+        });
+        
+        countrySelect.after('<div class="text-danger mt-1"><small>Could not load countries from API. Using offline list.</small></div>');
+        loadingIndicator.addClass('d-none');
+      });
+  });
+});
+</script>
+
 @endpush
-
-
-
-  
-   
 @endsection

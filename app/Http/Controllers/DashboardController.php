@@ -44,6 +44,13 @@ class DashboardController extends Controller
         ],
     };
 
+    // Create month number mapping for filtering
+    $monthNumbers = match ($timeframe) {
+        'month' => [Carbon::now()->month],
+        'quarter' => range((ceil(Carbon::now()->month / 3) - 1) * 3 + 1, ceil(Carbon::now()->month / 3) * 3),
+        default => range(1, 12),
+    };
+
     // Initialize currency conversion service
     $currencyService = new CurrencyConversionService();
     
@@ -54,27 +61,13 @@ class DashboardController extends Controller
     }
     
     // Get individual invoices with conditional user filtering
-    $invoiceQuery = Invoice::where('status', 'done');
+    $invoiceQuery = Invoice::where('status', 'done')
+        ->whereYear('gross_month', $year)
+        ->whereIn(DB::raw('MONTH(gross_month)'), $monthNumbers);
     
     // Apply user filter only if user is not admin
     if (!$user->isAdmin()) {
         $invoiceQuery->where('user_id', $user->id);
-    }
-    
-    // Add timeframe filters for invoices
-    if ($timeframe === 'month') {
-        $invoiceQuery->where('gross_month', Carbon::now()->format('F'));
-    } elseif ($timeframe === 'quarter') {
-        $currentQuarter = ceil(Carbon::now()->month / 3);
-        $quarterMonths = [
-            1 => ['January', 'February', 'March'],
-            2 => ['April', 'May', 'June'], 
-            3 => ['July', 'August', 'September'],
-            4 => ['October', 'November', 'December']
-        ];
-        $invoiceQuery->whereIn('gross_month', $quarterMonths[$currentQuarter]);
-    } else {
-        // For year timeframe, we'll filter after getting the data since we're organizing by month anyway
     }
     
     // Get individual invoice records with all needed fields
@@ -83,30 +76,21 @@ class DashboardController extends Controller
         
     // Organize invoices by month for accurate processing
     foreach ($invoices as $invoice) {
-        $invoiceMonth = $invoice->gross_month;
+        // Convert date format to month name
+        $invoiceMonth = Carbon::parse($invoice->gross_month)->format('F');
         if (in_array($invoiceMonth, $months)) {
             $invoicesByMonth[$invoiceMonth][] = $invoice;
         }
     }
 
     // Base query for general expenses with conditional user filtering
-    $expenseQuery = GeneralExpenses::query();
+    $expenseQuery = GeneralExpenses::whereYear('date', $year)
+        ->whereIn(DB::raw('MONTH(date)'), $monthNumbers);
     
     // Apply user filter only if user is not admin
     if (!$user->isAdmin()) {
         $expenseQuery->where('user_id', $user->id);
     }
-    
-    // Add timeframe filters for general expenses
-    if ($timeframe === 'month') {
-        $expenseQuery->whereMonth('date', Carbon::now()->month);
-    } elseif ($timeframe === 'quarter') {
-        $currentQuarter = ceil(Carbon::now()->month / 3);
-        $expenseQuery->whereRaw('QUARTER(date) = ?', [$currentQuarter]);
-    }
-    
-    // Add year filter for general expenses
-    $expenseQuery->whereYear('date', $year);
 
     // Get individual expense records for more accurate processing
     $generalExpenses = $expenseQuery->select('id', 'date', 'amount')
@@ -146,7 +130,7 @@ class DashboardController extends Controller
         
         $monthRevenue = 0;
         $monthInvoiceExpenses = 0;
-        $invoiceCount = count($monthInvoices); // Just count them instead of incrementing
+        $invoiceCount = count($monthInvoices);
         
         // For debugging only - limit to first 5 IDs in production
         $invoiceIds = collect($monthInvoices)->take(5)->pluck('id')->toArray();
@@ -178,7 +162,6 @@ class DashboardController extends Controller
             }
         }
         
-
         // Process each general expense for this month
         $monthGeneralExpenses = collect($monthExpenses)->sum('amount');
 
@@ -195,14 +178,14 @@ class DashboardController extends Controller
 
         return [
             'month' => $month,
-            'revenue' => round($monthRevenue, 2), // Round to avoid floating-point issues
+            'revenue' => round($monthRevenue, 2),
             'invoice_expenses' => round($monthInvoiceExpenses, 2),
             'general_expenses' => round($monthGeneralExpenses, 2),
             'total_expenses' => round($monthTotalExpenses, 2),
             'net' => round($monthNet, 2),
             'currency' => 'USD',
-            'invoice_count' => $invoiceCount, // For verification purposes
-            'invoice_sample' => $invoiceIds, // For debugging - only store a small sample
+            'invoice_count' => $invoiceCount,
+            'invoice_sample' => $invoiceIds,
         ];
     });
 
@@ -328,7 +311,7 @@ class DashboardController extends Controller
      */
     public function showServicesBreakdown()
     {
-        return view('dashboard.service-breakdown');
+        return view('Dashboard.service-breakdown');
     }
 
     /**
@@ -572,7 +555,7 @@ class DashboardController extends Controller
             }
         }
         
-        return view('dashboard.revenue', compact('selectedYear', 'availableYears'));
+        return view('Dashboard.revenue', compact('selectedYear', 'availableYears'));
     }
     
     /**

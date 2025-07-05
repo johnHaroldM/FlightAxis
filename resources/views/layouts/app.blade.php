@@ -12,6 +12,9 @@
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/plugins/monthSelect/style.css">
+
     <style>
      /* 
  * FlightAxis Dashboard Layout CSS
@@ -662,7 +665,7 @@ th {
     <!-- Brand centered with logo -->
     <div class="header-brand mx-auto text-center">
         <a href="{{ url('/dashboard') }}" class="d-flex align-items-center justify-content-center gap-2 text-decoration-none">
-            <img src="/img/FlightAxis10.png" alt="Logo" class="header-logo">
+            <img src="{{ asset('img/FlightAxis11.PNG') }}" alt="Logo" class="header-logo"> 
             <span class="fw-bold"></span>
         </a>
     </div>

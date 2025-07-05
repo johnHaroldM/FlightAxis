@@ -546,7 +546,7 @@ export default function InvoiceDashboard() {
                 style={{ transition: 'all 0.2s ease' }}>
               <div className="card-body">
                 <SectionHeader 
-                  title="Servive Breakdown" 
+                  title="Service Breakdown" 
                   onViewMore={() => window.location.href = '/services-breakdown'} 
                 />
 

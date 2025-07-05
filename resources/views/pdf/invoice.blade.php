@@ -458,21 +458,22 @@ tr:nth-child(even) {
     <!-- Company Header -->
     <!-- Company Header -->
 <div class="company-header">
-    @php
-        $logoPath = public_path('img/FlightAxis11.png');
-        $logoData = '';
-        if (file_exists($logoPath)) {
-            $logoData = base64_encode(file_get_contents($logoPath));
-            $extension = pathinfo($logoPath, PATHINFO_EXTENSION);
-            $logoSrc = 'data:image/' . $extension . ';base64,' . $logoData;
-        }
-    @endphp
-    
-    @if(!empty($logoData))
-        <img src="{{ $logoSrc }}" alt="Company Logo" class="company-logo">
-    @else
-        <h3>FLIGHT AXIS</h3>
-    @endif
+  @php
+    $logoPath = public_path('img/FlightAxis11.PNG');
+    $logoData = '';
+    if (file_exists($logoPath)) {
+        $logoData = base64_encode(file_get_contents($logoPath));
+        $extension = pathinfo($logoPath, PATHINFO_EXTENSION);
+        $logoSrc = 'data:image/' . $extension . ';base64,' . $logoData;
+    }
+@endphp
+
+@if(!empty($logoData))
+    <img src="{{ $logoSrc }}" alt="Company Logo" class="company-logo">
+@else
+    <h3>FLIGHT AXIS</h3>
+@endif
+
     
     <h5>Document Processing and Air Transport Services</h5>
 <!-- Replace the hardcoded address with this dynamic version -->
@@ -644,50 +645,96 @@ tr:nth-child(even) {
         @endif
     </div>
 </div>
-
-<!-- Numbered attachments with consistent image size -->
-@if($receipt->receiptMedia->count() > 0)
-    @foreach($receipt->receiptMedia as $index => $media)
+<!-- Use pre-processed media data -->
+@if(isset($processedMedia) && count($processedMedia) > 0)
+    @foreach($processedMedia as $media)
         <div style="page-break-before: always;"></div>
         <div style="width: 100%; height: 100%; position: relative;">
             <!-- Attachment number -->
-            <div style="position: absolute; top: 20px; left: 20px; font-size: 16px; font-weight: bold; color: #333;">
-                Attachment {{ $index + 1 }} of {{ $receipt->receiptMedia->count() }}
+            <div style="position: absolute; top: 20px; left: 20px; font-size: 16px; font-weight: bold; color: #333; z-index: 10;">
+                Attachment {{ $media['index'] + 1 }} of {{ count($processedMedia) }}
             </div>
             
-            <!-- Image or document placeholder -->
-            @if(Str::endsWith($media->receipt_media, ['.jpg', '.jpeg', '.png', '.gif']))
-                @php
-                    // Create base64 encoded image for DomPDF
-                    $imagePath = storage_path('app/public/' . $media->receipt_media);
-                    $imageData = '';
-                    if (file_exists($imagePath)) {
-                        $imageData = base64_encode(file_get_contents($imagePath));
-                        $extension = pathinfo($imagePath, PATHINFO_EXTENSION);
-                        $src = 'data:image/' . $extension . ';base64,' . $imageData;
-                    }
-                @endphp
-                @if(!empty($imageData))
-                    <div style="display: flex; justify-content: center; align-items: center; height: 80vh; width: 100%;">
-                        <img src="{{ $src }}" style="max-width: 80%; max-height: 600px; width: auto; height: auto; object-fit: contain;" alt="Attachment {{ $index + 1 }}">
+            <!-- Content -->
+            <div style="display: flex; flex-direction: column; justify-content: center; align-items: center; height: 80vh; width: 100%;">
+                @if($media['is_image'] && $media['exists'])
+                    @php
+                        // Only process valid images
+                        try {
+                            $imageContent = file_get_contents($media['full_path']);
+                            if ($imageContent !== false && strlen($imageContent) > 0) {
+                                $base64Data = base64_encode($imageContent);
+                                $mimeType = 'image/' . ($media['extension'] === 'jpg' ? 'jpeg' : $media['extension']);
+                                $imageSrc = 'data:' . $mimeType . ';base64,' . $base64Data;
+                                $imageValid = true;
+                            } else {
+                                $imageValid = false;
+                            }
+                        } catch (Exception $e) {
+                            $imageValid = false;
+                        }
+                    @endphp
+                    
+                    @if($imageValid ?? false)
+                        <!-- Image title/description -->
+                        @if(!empty($media['description']))
+                            <div style="font-size: 18px; font-weight: bold; color: #333; text-align: center; margin-bottom: 15px; padding: 0 20px;">
+                                {{ $media['description'] }}
+                            </div>
+                        @endif
+                        
+                        <img src="{{ $imageSrc }}" 
+                             style="max-width: 80%; max-height: {{ !empty($media['description']) ? '550px' : '600px' }}; width: auto; height: auto; object-fit: contain; border: 1px solid #ddd;" 
+                             alt="Attachment {{ $media['index'] + 1 }}{{ !empty($media['description']) ? ': ' . $media['description'] : '' }}">
+                    @else
+                        <div style="font-size: 18px; color: #dc3545; text-align: center; padding: 20px;">
+                            <div>⚠️ Image could not be processed</div>
+                            <div style="font-size: 14px; margin-top: 10px; color: #666;">{{ $media['filename'] }}</div>
+                            @if(!empty($media['description']))
+                                <div style="font-size: 14px; margin-top: 5px; color: #666; font-style: italic;">{{ $media['description'] }}</div>
+                            @endif
+                        </div>
+                    @endif
+                @elseif($media['is_image'] && !$media['exists'])
+                    <div style="font-size: 18px; color: #dc3545; text-align: center; padding: 20px;">
+                        <div>❌ Image file not found</div>
+                        <div style="font-size: 14px; margin-top: 10px; color: #666;">{{ $media['filename'] }}</div>
+                        <div style="font-size: 12px; margin-top: 5px; color: #999;">{{ $media['path'] }}</div>
+                        @if(!empty($media['description']))
+                            <div style="font-size: 14px; margin-top: 5px; color: #666; font-style: italic;">{{ $media['description'] }}</div>
+                        @endif
                     </div>
                 @else
-                    <div style="display: flex; justify-content: center; align-items: center; height: 80vh; width: 100%; font-size: 18px; color: #999;">
-                        Image not available
+                    <!-- Non-image file -->
+                    <div style="font-size: 18px; color: #666; text-align: center; padding: 20px;">
+                        <div style="font-size: 48px; margin-bottom: 15px;">📄</div>
+                        <div style="font-weight: bold;">{{ $media['filename'] }}</div>
+                        <div style="font-size: 14px; color: #999; margin-top: 5px;">
+                            {{ strtoupper($media['extension']) }} Document
+                        </div>
+                        @if(!empty($media['description']))
+                            <div style="font-size: 16px; margin-top: 10px; color: #333; font-style: italic;">
+                                {{ $media['description'] }}
+                            </div>
+                        @endif
                     </div>
                 @endif
-            @else
-                <div style="display: flex; justify-content: center; align-items: center; height: 80vh; width: 100%; font-size: 18px; color: #999;">
-                    {{ basename($media->receipt_media) }}
-                </div>
-            @endif
+            </div>
             
             <!-- Page number -->
             <div style="position: absolute; bottom: 20px; right: 20px; font-size: 12px; color: #666;">
-                Page {{ $index + 2 }} <!-- +2 because page 1 is the invoice -->
+                Page {{ $media['index'] + 2 }} <!-- +2 because page 1 is the invoice -->
             </div>
         </div>
     @endforeach
+@elseif(isset($receipt) && $receipt->receiptMedia && $receipt->receiptMedia->count() > 0)
+    <!-- Fallback to original method if processedMedia not available -->
+    <div style="page-break-before: always;"></div>
+    <div style="padding: 20px; text-align: center; color: #666;">
+        <div style="font-size: 18px; margin-bottom: 10px;">⚠️ Media processing issue detected</div>
+        <div style="font-size: 14px;">Found {{ $receipt->receiptMedia->count() }} media files but could not process them properly.</div>
+        <div style="font-size: 12px; margin-top: 10px;">Please check the logs for detailed error information.</div>
+    </div>
 @endif
 </body>
 </html>

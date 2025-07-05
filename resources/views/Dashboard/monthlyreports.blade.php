@@ -24,7 +24,7 @@
                     <div class="card border-primary h-100">
                         <div class="card-body text-center">
                             <h6 class="text-primary mb-2">Total Amount</h6>
-                            <h4 class="fw-bold" id="cardTotalAmount">₱0.00</h4>
+                            <h4 class="fw-bold" id="cardTotalAmount">$0.00</h4>
                         </div>
                     </div>
                 </div>
@@ -32,7 +32,7 @@
                     <div class="card border-danger h-100">
                         <div class="card-body text-center">
                             <h6 class="text-danger mb-2">Total Expenses</h6>
-                            <h4 class="fw-bold" id="cardTotalExpenses">₱0.00</h4>
+                            <h4 class="fw-bold" id="cardTotalExpenses">$0.00</h4>
                         </div>
                     </div>
                 </div>
@@ -40,7 +40,7 @@
                     <div class="card border-success h-100">
                         <div class="card-body text-center">
                             <h6 class="text-success mb-2">Net Income</h6>
-                            <h4 class="fw-bold" id="cardTotalNet">₱0.00</h4>
+                            <h4 class="fw-bold" id="cardTotalNet">$0.00</h4>
                         </div>
                     </div>
                 </div>
@@ -52,9 +52,9 @@
                         <tr class="table-light">
                             <th class="ps-3">Invoice No</th>
                             <th>Date Issued</th>
-                            <th class="text-end">Amount (₱)</th>
-                            <th class="text-end">Expenses (₱)</th>
-                            <th class="text-end pe-3">Net (₱)</th>
+                            <th class="text-end">Amount ($)</th>
+                            <th class="text-end">Expenses ($)</th>
+                            <th class="text-end pe-3">Net ($)</th>
                             <th class="text-center">Actions</th>
                         </tr>
                     </thead>
@@ -65,9 +65,9 @@
                                     {{ $invoice->invoice_no }}
                                 </td>
                                 <td>{{ \Carbon\Carbon::parse($invoice->date_issued)->format('M d, Y') }}</td>
-                                <td class="text-end amount">₱{{ number_format($invoice->amount, 2) }}</td>
-                                <td class="text-end expenses">₱{{ number_format($invoice->expenses, 2) }}</td>
-                                <td class="text-end pe-3 net">₱{{ number_format($invoice->amount - $invoice->expenses, 2) }}</td>
+                                <td class="text-end amount">${{ number_format($invoice->amount, 2) }}</td>
+                                <td class="text-end expenses">${{ number_format($invoice->expenses, 2) }}</td>
+                                <td class="text-end pe-3 net">${{ number_format($invoice->amount - $invoice->expenses, 2) }}</td>
                                 <td class="text-center">
                                     <a href="{{ route('invoice.view', ['id' => $invoice->id]) }}" 
                                        class="btn btn-sm btn-outline-primary" title="View Details">
@@ -80,9 +80,9 @@
                     <tfoot>
                         <tr class="table-light fw-bold">
                             <td colspan="2" class="ps-3">Total</td>
-                            <td class="text-end text-primary" id="totalAmount">₱0.00</td>
-                            <td class="text-end text-danger" id="totalExpenses">₱0.00</td>
-                            <td class="text-end pe-3 text-success" id="totalNet">₱0.00</td>
+                            <td class="text-end text-primary" id="totalAmount">$0.00</td>
+                            <td class="text-end text-danger" id="totalExpenses">$0.00</td>
+                            <td class="text-end pe-3 text-success" id="totalNet">$0.00</td>
                             <td></td>
                         </tr>
                     </tfoot>
@@ -120,7 +120,7 @@
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         function parseCurrency(value) {
-            return parseFloat(value.replace('₱', '').replace(/,/g, '')) || 0;
+            return parseFloat(value.replace('$', '').replace(/,/g, '')) || 0;
         }
 
         let totalAmount = 0, totalExpenses = 0, totalNet = 0;
@@ -133,7 +133,7 @@
 
         // Format currency values
         const formatCurrency = (value) => {
-            return '₱' + value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            return '$' + value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         };
 
         // Update table footer totals

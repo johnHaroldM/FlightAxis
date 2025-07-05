@@ -573,19 +573,29 @@
                                     <div class="form-text">You can upload multiple images or PDF files. Maximum size: 2MB per file.</div>
                                 </div>
                                 
-                                <div id="file-preview" class="d-flex flex-wrap gap-3 mt-3">
-                                    @if(isset($receipt) && $receipt->receiptMedia && count($receipt->receiptMedia) > 0)
-                                        @foreach($receipt->receiptMedia as $media)
-                                            <div class="media-preview position-relative">
-                                                <img src="{{ asset('storage/receipt_media/' . basename($media->file_path)) }}" width="120" height="120" class="img-thumbnail" style="object-fit: cover;">
-                                                <input type="hidden" name="existing_media[]" value="{{ $media->id }}">
-                                                <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 rounded-circle delete-media" data-id="{{ $media->id }}">
-                                                    <i class="bi bi-x"></i>
-                                                </button>
-                                            </div>
-                                        @endforeach
-                                    @endif
-                                </div>
+                                @php
+    $shownMedia = [];
+@endphp
+
+<div id="file-preview" class="d-flex flex-wrap gap-3 mt-3">
+    @if(isset($receipt) && $receipt->receiptMedia && count($receipt->receiptMedia) > 0)
+        @foreach($receipt->receiptMedia as $media)
+            @if(!in_array($media->receipt_media, $shownMedia))
+                @php
+                    $shownMedia[] = $media->receipt_media;
+                @endphp
+                <div class="media-preview position-relative">
+                    <img src="{{ asset('storage/' . $media->receipt_media) }}" width="120" height="120" class="img-thumbnail" style="object-fit: cover;">
+                    <input type="hidden" name="existing_media[]" value="{{ $media->id }}">
+                    <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 rounded-circle delete-media" data-id="{{ $media->id }}">
+                        <i class="bi bi-x"></i>
+                    </button>
+                </div>
+            @endif
+        @endforeach
+    @endif
+</div>
+
                             </div>
                         </div>
                     </div>
@@ -1105,63 +1115,57 @@ function initInvoiceModalHandlers() {
         });
     
 
-    // Fetch currencies from REST Countries API
-    fetch('https://restcountries.com/v3.1/all')
-        .then(response => response.json())
-        .then(data => {
-            const currencySelect = $('#currency');
-            const currencies = new Set();
+    fetch('https://restcountries.com/v3.1/all?fields=currencies')
+    .then(response => response.json())
+    .then(data => {
+        const currencySelect = $('#currency');
+        const currencies = new Set();
 
-            // Extract all available currencies
-            data.forEach(country => {
-                if (country.currencies) {
-                    Object.keys(country.currencies).forEach(code => currencies.add(code));
-                }
-            });
-
-            const sortedCurrencies = [...currencies].sort();
-
-            // Populate the dropdown with currency options
-            sortedCurrencies.forEach(code => {
-                const option = new Option(code, code, false, false);
-                currencySelect.append(option);
-            });
-
-            // Set USD as default if not already set
-            if (!currencySelect.val()) {
-                currencySelect.val('USD').trigger('change');
+        data.forEach(country => {
+            if (country.currencies) {
+                Object.keys(country.currencies).forEach(code => currencies.add(code));
             }
-
-            // Initialize select2
-            if($.fn.select2) {
-                currencySelect.select2({
-                    width: '100%',
-                    dropdownParent: $('#createReceiptModal')
-                });
-                
-                // Also update all item currencies
-                $('.item-currency').each(function() {
-                    const selectedValue = $(this).val() || currencySelect.val();
-                    syncItemCurrency($(this), selectedValue);
-                });
-            }
-            
-            console.log("Currencies loaded successfully");
-        })
-        .catch(error => {
-            console.error("Error loading currencies:", error);
-            // Fallback - add some common currencies manually
-            const commonCurrencies = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CNY'];
-            const currencySelect = $('#currency');
-            
-            commonCurrencies.forEach(code => {
-                const option = new Option(code, code, false, false);
-                currencySelect.append(option);
-            });
-            
-            // Set USD as default
-            currencySelect.val('USD').trigger('change');
         });
+
+        const sortedCurrencies = [...currencies].sort();
+
+        sortedCurrencies.forEach(code => {
+            const option = new Option(code, code, false, false);
+            currencySelect.append(option);
+        });
+
+        if (!currencySelect.val()) {
+            currencySelect.val('USD').trigger('change');
+        }
+
+        if ($.fn.select2) {
+            currencySelect.select2({
+                width: '100%',
+                dropdownParent: $('#createReceiptModal')
+            });
+
+            $('.item-currency').each(function () {
+                const selectedValue = $(this).val() || currencySelect.val();
+                syncItemCurrency($(this), selectedValue);
+            });
+        }
+
+        console.log("Currencies loaded successfully");
+    })
+    .catch(error => {
+        console.error("Error loading currencies:", error);
+
+        const commonCurrencies = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CNY'];
+        const currencySelect = $('#currency');
+
+        commonCurrencies.forEach(code => {
+            const option = new Option(code, code, false, false);
+            currencySelect.append(option);
+        });
+
+        currencySelect.val('USD').trigger('change');
+    });
+
         
     // Helper function to sync item currency with main currency
     function syncItemCurrency(element, selectedValue) {
@@ -1176,48 +1180,51 @@ function initInvoiceModalHandlers() {
             element.val(selectedValue).trigger('change');
         }
     }
-    
+    $('input[name="media_descriptions[]"]').each(function(index) {
+    formData.append(`media_descriptions[${index}]`, $(this).val());
+});
     // Handle file uploads
-    $('#receipt_media').on('change', function(e) {
-        const filePreview = $('#file-preview');
-        const files = e.target.files;
+   $('#receipt_media').on('change', function(e) {
+    const filePreview = $('#file-preview');
+    const files = e.target.files;
+    
+    if (files.length > 0) {
+        console.log("Files selected:", files.length);
         
-        if (files.length > 0) {
-            console.log("Files selected:", files.length);
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            const reader = new FileReader();
             
-            for (let i = 0; i < files.length; i++) {
-                const file = files[i];
-                const reader = new FileReader();
-                
-                // Create a card for each file with description field
-                const fileElement = $(`
-                    <div class="media-preview position-relative">
-                        <div class="card" style="width: 200px;">
-                            <div class="position-relative" style="height: 150px;">
-                                ${file.type.match('image.*') 
-                                    ? '<img class="card-img-top img-preview" style="height: 150px; object-fit: cover;">' 
-                                    : '<div class="d-flex justify-content-center align-items-center bg-light" style="height: 150px;"><i class="bi bi-file-earmark-pdf fs-1"></i></div>'}
-                            </div>
-                            <div class="card-body p-2">
-                                <input type="text" class="form-control form-control-sm mb-1" name="new_media_desc[]" placeholder="Add description">
-                                <p class="small text-truncate mb-0">${file.name}</p>
-                                <input type="hidden" name="file_names[]" value="${file.name}">
-                            </div>
+            // Create a card for each file with description field
+            const fileElement = $(`
+                <div class="media-preview position-relative">
+                    <div class="card" style="width: 200px;">
+                        <div class="position-relative" style="height: 150px;">
+                            ${file.type.match('image.*') 
+                                ? '<img class="card-img-top img-preview" style="height: 150px; object-fit: cover;">' 
+                                : '<div class="d-flex justify-content-center align-items-center bg-light" style="height: 150px;"><i class="bi bi-file-earmark-pdf fs-1"></i></div>'}
+                        </div>
+                        <div class="card-body p-2">
+                            <input type="text" class="form-control form-control-sm mb-1" name="media_descriptions[]" placeholder="Add description">
+                            <p class="small text-truncate mb-0">${file.name}</p>
+                            <input type="hidden" name="file_names[]" value="${file.name}">
                         </div>
                     </div>
-                `);
-                
-                if (file.type.match('image.*')) {
-                    reader.onload = function(e) {
-                        fileElement.find('.img-preview').attr('src', e.target.result);
-                    };
-                    reader.readAsDataURL(file);
-                }
-                
-                filePreview.append(fileElement);
+                </div>
+            `);
+            
+            if (file.type.match('image.*')) {
+                reader.onload = function(e) {
+                    fileElement.find('.img-preview').attr('src', e.target.result);
+                };
+                reader.readAsDataURL(file);
             }
+            
+            filePreview.append(fileElement);
         }
-    });
+    }
+});
+
    
 
 
@@ -1725,7 +1732,24 @@ function initInvoiceAndReceiptHandlers() {
                 }
             });
         });
-        
+        $(document).ready(function () {
+    // Handle delete click for both existing and new previews
+    $('#file-preview').on('click', '.delete-media', function () {
+        const button = $(this);
+        const mediaPreview = button.closest('.media-preview');
+
+        // Optionally: mark as deleted (for existing media)
+        const mediaId = button.data('id');
+        if (mediaId) {
+            // Add a hidden input to mark this media for deletion on backend
+            const deleteInput = `<input type="hidden" name="deleted_media[]" value="${mediaId}">`;
+            $('#file-preview').append(deleteInput);
+        }
+
+        // Remove the preview from DOM
+        mediaPreview.remove();
+    });
+});
         $('#createReceiptForm').on('submit', function(e) {
             e.preventDefault();
             console.log('🚨 SOMETHING ELSE IS TRYING TO SUBMIT THIS FORM!');

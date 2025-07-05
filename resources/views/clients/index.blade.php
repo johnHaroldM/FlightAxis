@@ -7,114 +7,7 @@
     <script src="//cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     <script src="{{ asset('js/invoices.js') }}"></script>
-</head>
-
-<div class="client-management-container">
-    <!-- Header Section -->
-    <div class="page-header">
-        <div class="header-content">
-            <h1 class="page-title">Client Management</h1>
-            <a href="{{ route('clients.create') }}" class="btn-primary">
-                <i class="fas fa-plus"></i>
-                <span>New Client</span>
-            </a>
-        </div>
-    </div>
-
-    <!-- Main Content Card -->
-    <div class="main-card">
-        <!-- Tab Navigation -->
-        <div class="tab-navigation">
-            <button class="tab-button active" id="active-tab">
-                <span>Active Clients</span>
-            </button>
-            <button class="tab-button" id="deleted-tab">
-                <span>Archived Clients</span>
-            </button>
-        </div>
-
-        <!-- Tab Content -->
-        <div class="tab-content">
-            <!-- Active Clients Section -->
-            <div id="active-clients-section" class="tab-panel active">
-                @if($clients->count() > 0)
-                    <div class="table-container">
-                        <table class="clients-table">
-                            <thead>
-                                <tr>
-                                    <th class="table-header">#</th>
-                                    <th class="table-header">Client Name</th>
-                                    <th class="table-header">Address</th>
-                                    <th class="table-header actions-header">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach($clients as $client)
-                                    <tr class="table-row">
-                                        <td class="table-cell number-cell">{{ $loop->iteration }}</td>
-                                     <td class="table-cell name-cell">{{ ucwords($client->client_name) }}</td>
-
-                                        <td class="table-cell address-cell">
-                                            @if($client->address->count() > 0)
-                                                @foreach($client->address as $address)
-                                                    <div class="address-item">
-                                                        @if($address->building_no){{ $address->building_no }}@endif
-                                                        @if($address->street) {{ $address->street }}@endif
-                                                        @if($address->city), {{ $address->city }}@endif
-                                                        @if($address->region), {{ $address->region }}@endif
-                                                        @if($address->postal_code), {{ $address->postal_code }}@endif
-                                                        @if($address->country), {{ $address->country }}@endif
-                                                    </div>
-                                                @endforeach
-                                            @else
-                                                <span class="no-data">No address available</span>
-                                            @endif
-                                        </td>
-                                        <td class="table-cell actions-cell">
-                                            <div class="action-buttons">
-                                                <a href="{{ route('clients.edit', $client->id) }}" class="action-btn edit-btn" title="Edit">
-                                                    <i class="fas fa-edit"></i>
-                                                </a>
-                                                <button type="button" class="action-btn delete-btn" onclick="confirmDelete({{ $client->id }})" title="Delete">
-                                                    <i class="fas fa-trash"></i>
-                                                </button>
-                                                <form id="delete-form-{{ $client->id }}" action="{{ route('clients.destroy', $client->id) }}" method="POST" style="display: none;">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                </form>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                @else
-                    <div class="empty-state">
-                        <div class="empty-icon">
-                            <i class="fas fa-users"></i>
-                        </div>
-                        <h3 class="empty-title">No clients found</h3>
-                        <p class="empty-description">Get started by adding your first client</p>
-                        <a href="{{ route('clients.create') }}" class="btn-primary">
-                            <i class="fas fa-plus"></i>
-                            <span>Add Client</span>
-                        </a>
-                    </div>
-                @endif
-            </div>
-
-            <!-- Archived Clients Section -->
-            <div id="deleted-clients-section" class="tab-panel">
-                <div class="loading-state">
-                    <div class="loading-spinner"></div>
-                    <p class="loading-text">Loading archived clients...</p>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
+    
 <style>
 /* Clean Blue & White Theme */
 :root {
@@ -464,35 +357,165 @@
     }
 }
 </style>
+</head>
+
+<div class="client-management-container">
+    <!-- Header Section -->
+    <div class="page-header">
+        <div class="header-content">
+            <h1 class="page-title">Client Management</h1>
+            <a href="{{ route('clients.create') }}" class="btn-primary">
+                <i class="fas fa-plus"></i>
+                <span>New Client</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- Main Content Card -->
+    <div class="main-card">
+        <!-- Tab Navigation -->
+        <div class="tab-navigation">
+            <button class="tab-button active" id="active-tab">
+                <span>Active Clients</span>
+            </button>
+            <button class="tab-button" id="deleted-tab">
+                <span>Archived Clients</span>
+            </button>
+        </div>
+
+        <!-- Tab Content -->
+        <div class="tab-content">
+            <!-- Active Clients Section -->
+            <div id="active-clients-section" class="tab-panel active">
+                @if($clients->count() > 0)
+                    <div class="table-container">
+                        <table class="clients-table">
+                            <thead>
+                                <tr>
+                                    <th class="table-header">#</th>
+                                    <th class="table-header">Client Name</th>
+                                    <th class="table-header">Address</th>
+                                    <th class="table-header actions-header">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($clients as $client)
+                                    <tr class="table-row">
+                                        <td class="table-cell number-cell">{{ $loop->iteration }}</td>
+                                     <td class="table-cell name-cell">{{ ucwords($client->client_name) }}</td>
+
+                                        <td class="table-cell address-cell">
+                                            @if($client->address->count() > 0)
+                                                @foreach($client->address as $address)
+                                                    <div class="address-item">
+                                                        @if($address->building_no){{ $address->building_no }}@endif
+                                                        @if($address->street) {{ $address->street }}@endif
+                                                        @if($address->city), {{ $address->city }}@endif
+                                                        @if($address->region), {{ $address->region }}@endif
+                                                        @if($address->postal_code), {{ $address->postal_code }}@endif
+                                                        @if($address->country), {{ $address->country }}@endif
+                                                    </div>
+                                                @endforeach
+                                            @else
+                                                <span class="no-data">No address available</span>
+                                            @endif
+                                        </td>
+                                        <td class="table-cell actions-cell">
+                                            <div class="action-buttons">
+                                                <a href="{{ route('clients.edit', $client->id) }}" class="action-btn edit-btn" title="Edit">
+                                                    <i class="fas fa-edit"></i>
+                                                </a>
+                                               <button 
+                                                    type="button" 
+                                                    class="action-btn delete-client-btn" 
+                                                    data-client-id="{{ $client->id }}" 
+                                                    title="Delete"
+                                                >
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            
+                                                <form 
+                                                    id="delete-client-form-{{ $client->id }}" 
+                                                    action="{{ route('clients.destroy', $client->id) }}" 
+                                                    method="POST" 
+                                                    style="display: none;"
+                                                >
+                                                    @csrf
+                                                    @method('DELETE')
+                                                </form>
+
+
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <div class="empty-state">
+                        <div class="empty-icon">
+                            <i class="fas fa-users"></i>
+                        </div>
+                        <h3 class="empty-title">No clients found</h3>
+                        <p class="empty-description">Get started by adding your first client</p>
+                        <a href="{{ route('clients.create') }}" class="btn-primary">
+                            <i class="fas fa-plus"></i>
+                            <span>Add Client</span>
+                        </a>
+                    </div>
+                @endif
+            </div>
+
+            <!-- Archived Clients Section -->
+            <div id="deleted-clients-section" class="tab-panel">
+                <div class="loading-state">
+                    <div class="loading-spinner"></div>
+                    <p class="loading-text">Loading archived clients...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 
 <script>
-// Clean and optimized JavaScript
-function confirmDelete(clientId) {
-    Swal.fire({
-        title: 'Delete Client?',
-        text: "This action cannot be undone.",
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#dc2626',
-        cancelButtonColor: '#6b7280',
-        confirmButtonText: 'Delete',
-        cancelButtonText: 'Cancel',
-        customClass: {
-            popup: 'swal-clean-popup',
-            title: 'swal-clean-title',
-            content: 'swal-clean-content'
-        },
-        buttonsStyling: false,
-        customClass: {
-            confirmButton: 'swal-confirm-btn',
-            cancelButton: 'swal-cancel-btn'
-        }
-    }).then((result) => {
-        if (result.isConfirmed) {
-            document.getElementById('delete-form-' + clientId).submit();
-        }
+   document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.delete-client-btn').forEach(button => {
+        button.addEventListener('click', function () {
+            const clientId = this.getAttribute('data-client-id');
+
+            if (!clientId) {
+                console.error('Client ID is missing.');
+                return;
+            }
+
+            Swal.fire({
+                title: 'Delete Client?',
+                text: "This action cannot be undone.",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#dc2626',
+                cancelButtonColor: '#6b7280',
+                confirmButtonText: 'Delete',
+                cancelButtonText: 'Cancel',
+                buttonsStyling: false,
+                customClass: {
+                    popup: 'swal-clean-popup',
+                    title: 'swal-clean-title',
+                    content: 'swal-clean-content',
+                    confirmButton: 'swal-confirm-btn',
+                    cancelButton: 'swal-cancel-btn'
+                }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    const form = document.getElementById('delete-client-form-' + clientId);
+                    if (form) form.submit();
+                }
+            });
+        });
     });
-}
+});
 
 document.addEventListener('DOMContentLoaded', function() {
     // Tab functionality

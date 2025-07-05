@@ -184,12 +184,30 @@
             @forelse($invoices as $invoice)
                 <tr>
 <td>
-    <select class="form-control gross-month-select" data-id="{{ $invoice->id }}">
-        <option disabled selected>Select month</option>
-        @foreach(['January','February','March','April','May','June','July','August','September','October','November','December'] as $month)
-            <option value="{{ $month }}" {{ $invoice->gross_month === $month ? 'selected' : '' }}>{{ $month }}</option>
-        @endforeach
-    </select>
+@php
+    $currentValue = $invoice->gross_month ? \Carbon\Carbon::parse($invoice->gross_month)->format('Y-m') : '';
+    $currentYear = now()->year;
+    $minDate = ($currentYear - 5) . '-01';
+    $maxDate = ($currentYear + 1) . '-12';
+@endphp
+
+<div class="form-group">
+    <input 
+        type="month" 
+        id="gross_month_{{ $invoice->id }}"
+        class="form-control gross-month-select" 
+        data-id="{{ $invoice->id }}" 
+        name="gross_month"
+        value="{{ $currentValue }}"
+        min="{{ $minDate }}"
+        max="{{ $maxDate }}"
+        title="Select gross month for invoice #{{ $invoice->invoice_no }}"
+    >
+    <small class="form-text text-muted">
+        Current: {{ $invoice->gross_month ? \Carbon\Carbon::parse($invoice->gross_month)->format('M Y') : 'Not set' }}
+    </small>
+</div>
+
 </td>
 
                     <td>{{ $invoice->invoice_no }}</td>

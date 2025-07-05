@@ -223,7 +223,7 @@ class InvoicesController extends Controller
             'client_id' => 'required|exists:client,id',
             'status' => 'required|in:Done,Offset,Revised,Billed,Cancelled',
             'expenses' => 'nullable|numeric|min:0',
-            'gross_month' => 'required|in:January,February,March,April,May,June,July,August,September,October,November,December',
+
         ]);
         
         if ($validator->fails()) {
@@ -236,7 +236,8 @@ class InvoicesController extends Controller
         $invoice->client_id = $request->client_id;
         $invoice->status = $request->status;
         $invoice->expenses = $request->expenses ?? 0;
-        $invoice->gross_month = $request->gross_month;
+     $invoice->gross_month = $request->gross_month . '-01'; // Convert "2025-11" => "2025-11-01"
+
         $invoice->user_id = Auth::id();
         $invoice->save();
         
@@ -848,51 +849,115 @@ try {
         ]
     ]);
     
-    // Handle receipt media files
-    if ($request->has('existing_media') && is_array($request->existing_media)) {
-        foreach ($request->existing_media as $mediaId) {
-            // Find the media record
-            $existingMedia = ReceiptMedia::find($mediaId);
+  // Handle receipt media files
+if ($request->has('existing_media') && is_array($request->existing_media)) {
+    foreach ($request->existing_media as $mediaId) {
+        // Find the media record
+        $existingMedia = ReceiptMedia::find($mediaId);
+        
+        if ($existingMedia && $request->has('existing_media_desc') && 
+            isset($request->existing_media_desc[$mediaId])) {
             
-            if ($existingMedia && $request->has('existing_media_desc') && 
-                isset($request->existing_media_desc[$mediaId])) {
-                
-                $oldDescription = $existingMedia->description;
-                
-                // Update the description
-                $existingMedia->description = $request->existing_media_desc[$mediaId];
-                $existingMedia->save();
-                
-                Log::info('Updated existing media description', [
+            $oldDescription = $existingMedia->description;
+            
+            // Update the description
+            $existingMedia->description = $request->existing_media_desc[$mediaId];
+            $existingMedia->save();
+            
+            Log::info('Updated existing media description', [
+                'media_id' => $mediaId,
+                'description' => $request->existing_media_desc[$mediaId]
+            ]);
+            
+            // Log activity for media description update
+            Activity::create([
+                'user_id' => Auth::id(),
+                'type' => 'receipt',
+                'action' => 'media_updated',
+                'description' => "Updated description for receipt media #{$mediaId}",
+                'metadata' => [
+                    'receipt_id' => $receipt->id,
                     'media_id' => $mediaId,
-                    'description' => $request->existing_media_desc[$mediaId]
-                ]);
-                
-                // Log activity for media description update
-                Activity::create([
-                    'user_id' => Auth::id(),
-                    'type' => 'receipt',
-                    'action' => 'media_updated',
-                    'description' => "Updated description for receipt media #{$mediaId}",
-                    'metadata' => [
-                        'receipt_id' => $receipt->id,
-                        'media_id' => $mediaId,
-                        'old_description' => $oldDescription,
-                        'new_description' => $request->existing_media_desc[$mediaId],
-                    ]
-                ]);
-            }
+                    'old_description' => $oldDescription,
+                    'new_description' => $request->existing_media_desc[$mediaId],
+                ]
+            ]);
         }
     }
+}
+// Handle new receipt media files
+$newMediaFiles = [];
+if ($request->hasFile('receipt_media')) {
+    // Generate a unique batch ID for this upload session
+    $uploadBatchId = uniqid('batch_', true);
     
-    // Handle new receipt media files
-    $newMediaFiles = [];
-    if ($request->hasFile('receipt_media')) {
-        // Process new media files
-        foreach ($request->file('receipt_media') as $index => $file) {
-            $filename = time() . '_' . $file->getClientOriginalName();
-            $path = $file->storeAs('receipt_media', $filename, 'public');
+    Log::info('Starting media upload batch', [
+        'receipt_id' => $receipt->id,
+        'batch_id' => $uploadBatchId,
+        'file_count' => count($request->file('receipt_media'))
+    ]);
+    
+    // Process new media files
+    foreach ($request->file('receipt_media') as $index => $file) {
+        // Generate unique filename using microtime and random string
+        $extension = $file->getClientOriginalExtension();
+        $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+        $filename = $originalName . '_' . uniqid() . '_' . microtime(true) . '.' . $extension;
+        
+        // Store the file
+        $path = $file->storeAs('receipt_media', $filename, 'public');
+        
+        // Multi-level duplicate checking
+        // 1. Check if this exact path already exists for this receipt
+        $existingMedia = ReceiptMedia::where('receipt_id', $receipt->id)
+            ->where('receipt_media', $path)
+            ->first();
             
+        if ($existingMedia) {
+            Log::warning('Duplicate media file detected by path, skipping', [
+                'receipt_id' => $receipt->id,
+                'path' => $path,
+                'existing_id' => $existingMedia->id,
+                'batch_id' => $uploadBatchId
+            ]);
+            continue; // Skip this file
+        }
+        
+        // 2. Check if a file with the same original name was just uploaded in this batch
+        $alreadyInBatch = false;
+        foreach ($newMediaFiles as $existingFile) {
+            if (strpos($existingFile['path'], $originalName) !== false) {
+                $alreadyInBatch = true;
+                break;
+            }
+        }
+        
+        if ($alreadyInBatch) {
+            Log::warning('File with same name already processed in this batch, skipping', [
+                'receipt_id' => $receipt->id,
+                'original_name' => $originalName,
+                'batch_id' => $uploadBatchId
+            ]);
+            continue;
+        }
+        
+        // 3. Check if file with similar name exists in database (recent uploads)
+        $recentDuplicate = ReceiptMedia::where('receipt_id', $receipt->id)
+            ->where('receipt_media', 'like', '%' . $originalName . '%')
+            ->where('created_at', '>', now()->subMinutes(5)) // Only check last 5 minutes
+            ->exists();
+            
+        if ($recentDuplicate) {
+            Log::warning('Recent file with similar name exists, skipping potential duplicate', [
+                'receipt_id' => $receipt->id,
+                'original_name' => $originalName,
+                'batch_id' => $uploadBatchId
+            ]);
+            continue;
+        }
+        
+        try {
+            // Create new media record
             $media = new ReceiptMedia();
             $media->receipt_media = $path;
             $media->receipt_id = $receipt->id;
@@ -902,7 +967,8 @@ try {
                 $media->description = $request->media_descriptions[$index];
                 Log::info('Media description saved for new upload', [
                     'index' => $index,
-                    'description' => $request->media_descriptions[$index]
+                    'description' => $request->media_descriptions[$index],
+                    'batch_id' => $uploadBatchId
                 ]);
             }
             
@@ -912,31 +978,56 @@ try {
                 'filename' => $filename,
                 'path' => $path,
                 'description' => $media->description ?? null,
+                'media_id' => $media->id,
             ];
             
             Log::info('Saved new receipt media', [
+                'media_id' => $media->id,
                 'filename' => $filename, 
                 'path' => $path,
-                'has_description' => isset($media->description)
+                'has_description' => isset($media->description),
+                'batch_id' => $uploadBatchId
             ]);
-        }
-        
-        // Log activity for new media uploads
-        if (!empty($newMediaFiles)) {
-            Activity::create([
-                'user_id' => Auth::id(),
-                'type' => 'receipt',
-                'action' => 'media_uploaded',
-                'description' => "Uploaded " . count($newMediaFiles) . " media file(s) for receipt #{$receipt->id}",
-                'metadata' => [
-                    'receipt_id' => $receipt->id,
-                    'invoice_id' => $invoice->id,
-                    'files_count' => count($newMediaFiles),
-                    'files' => $newMediaFiles,
-                ]
+            
+        } catch (\Exception $e) {
+            Log::error('Failed to save media file', [
+                'receipt_id' => $receipt->id,
+                'filename' => $filename,
+                'error' => $e->getMessage(),
+                'batch_id' => $uploadBatchId
             ]);
+            
+            // Clean up the uploaded file if database save failed
+            if (Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
+            }
         }
     }
+    
+    Log::info('Completed media upload batch', [
+        'receipt_id' => $receipt->id,
+        'batch_id' => $uploadBatchId,
+        'files_processed' => count($newMediaFiles),
+        'files_attempted' => count($request->file('receipt_media'))
+    ]);
+    
+    // Log activity for new media uploads
+    if (!empty($newMediaFiles)) {
+        Activity::create([
+            'user_id' => Auth::id(),
+            'type' => 'receipt',
+            'action' => 'media_uploaded',
+            'description' => "Uploaded " . count($newMediaFiles) . " media file(s) for receipt #{$receipt->id}",
+            'metadata' => [
+                'receipt_id' => $receipt->id,
+                'invoice_id' => $invoice->id,
+                'files_count' => count($newMediaFiles),
+                'files' => $newMediaFiles,
+                'upload_batch_id' => $uploadBatchId
+            ]
+        ]);
+    }
+}
     
     // Update the invoice table with receipt information
     $invoice->client_id = $receipt->client_id;
@@ -1126,6 +1217,13 @@ try {
         return abort(404, 'Receipt not found');
     }
 
+    // Log media info for debugging
+    Log::info("Receipt Media Count: " . $receipt->receiptMedia->count());
+    foreach ($receipt->receiptMedia as $index => $media) {
+        $fullPath = storage_path('app/public/' . $media->receipt_media);
+        Log::info("Media {$index}: {$media->receipt_media}, Exists: " . (file_exists($fullPath) ? 'YES' : 'NO'));
+    }
+
     if ($receipt->bankAccount) {
         Log::info('Bank account info:', $receipt->bankAccount->toArray());
     } else {
@@ -1140,77 +1238,671 @@ try {
 
     $invoiceNo = $receipt->invoice ? $receipt->invoice->invoice_no : "INV-{$receipt->invoice_id}";
 
-    $existingFiles = ReceiptFile::where('receipt_id', $receiptId)
-                                ->orderByDesc('created_at')
-                                ->get();
+    try {
+        // Use database transaction to prevent race conditions
+        return DB::transaction(function () use ($receipt, $receiptId, $invoiceNo) {
+            
+            // ALWAYS generate a new version - get ALL existing files for this invoice
+            $existingFiles = ReceiptFile::whereHas('receipt', function($query) use ($invoiceNo) {
+                $query->whereHas('invoice', function($subQuery) use ($invoiceNo) {
+                    $subQuery->where('invoice_no', $invoiceNo);
+                });
+            })
+            ->lockForUpdate()
+            ->orderByDesc('created_at')
+            ->get();
 
-    $nextVersion = $this->getNextVersionNumber($invoiceNo, $existingFiles);
+            // Always increment version - never reuse existing files
+            $nextVersion = $this->getNextVersionNumber($invoiceNo, $existingFiles);
 
-    $fileName = "{$invoiceNo}_ver_{$nextVersion}.pdf";
-    $relativePath = 'receipts/' . $fileName;
-    $fullStoragePath = storage_path('app/public/' . $relativePath);
+            $fileName = "{$invoiceNo}_ver_{$nextVersion}.pdf";
+            $relativePath = 'receipts/' . $fileName;
+            $fullStoragePath = storage_path('app/public/' . $relativePath);
 
-    $pdf = app('dompdf.wrapper')->loadView('pdf.invoice', ['receipt' => $receipt]);
-    Storage::disk('public')->put($relativePath, $pdf->output());
+            Log::info("Generating NEW PDF version {$nextVersion} for invoice {$invoiceNo}");
 
-    ReceiptFile::create([
-        'receipt_id' => $receipt->id,
-        'file_path' => 'storage/' . $relativePath,
-    ]);
+            // Pre-process media to avoid issues during PDF generation
+            $processedMedia = [];
+            foreach ($receipt->receiptMedia as $index => $media) {
+                $fullPath = storage_path('app/public/' . $media->receipt_media);
+                $isImage = $this->isImageFile($media->receipt_media);
+                $exists = file_exists($fullPath);
+                
+                $processedMedia[] = [
+                    'original' => $media,
+                    'index' => $index,
+                    'path' => $media->receipt_media,
+                    'full_path' => $fullPath,
+                    'is_image' => $isImage,
+                    'exists' => $exists,
+                    'filename' => basename($media->receipt_media),
+                    'extension' => strtolower(pathinfo($media->receipt_media, PATHINFO_EXTENSION)),
+                    'description' => $media->description ?? null,
+                ];
+                
+                Log::info("Processed Media {$index}: Path={$media->receipt_media}, IsImage={$isImage}, Exists={$exists}, Description={$media->description}");
+            }
 
-    // ✅ Log the activity
-   Activity::create([
-    'user_id' => auth()->id(), // ✅ Proper key-value format
-    'type' => 'receipt',
-    'action' => 'generate_pdf',
-    'description' => 'Generated PDF for receipt #' . $receipt->id,
-    'metadata' => [
-        'receipt_id' => $receipt->id,
-        'file_name' => $fileName,
-        'version' => $nextVersion,
-        'invoice_no' => $invoiceNo
-    ]
-]);
+            // Pass processed media to view
+            $viewData = [
+                'receipt' => $receipt,
+                'processedMedia' => $processedMedia
+            ];
 
+            // Configure DomPDF options for better image handling
+            $pdf = app('dompdf.wrapper');
+            $pdf->getDomPDF()->getOptions()->set('isRemoteEnabled', false);
+            $pdf->getDomPDF()->getOptions()->set('isPhpEnabled', true);
+            $pdf->getDomPDF()->getOptions()->set('debugKeepTemp', false);
+            
+            // Load view with processed data
+            $pdf->loadView('pdf.invoice', $viewData);
+            
+            // Generate PDF output
+            $pdfOutput = $pdf->output();
+            
+            // Save to storage
+            Storage::disk('public')->put($relativePath, $pdfOutput);
 
-    Log::info("PDF generated and new record saved for receipt ID: $receiptId, file: $fileName");
+            // Create database record within the transaction
+            ReceiptFile::create([
+                'receipt_id' => $receipt->id,
+                'file_path' => 'storage/' . $relativePath,
+            ]);
 
-    return response()->download($fullStoragePath);
+            // Log the activity
+            Activity::create([
+                'user_id' => auth()->id(),
+                'type' => 'receipt',
+                'action' => 'generate_pdf',
+                'description' => 'Generated PDF version ' . $nextVersion . ' for receipt #' . $receipt->id,
+                'metadata' => [
+                    'receipt_id' => $receipt->id,
+                    'file_name' => $fileName,
+                    'version' => $nextVersion,
+                    'invoice_no' => $invoiceNo,
+                    'media_count' => count($processedMedia)
+                ]
+            ]);
+
+            Log::info("PDF generated successfully for receipt ID: $receiptId, file: $fileName, version: $nextVersion, media count: " . count($processedMedia));
+
+            return response()->download($fullStoragePath);
+        });
+
+    } catch (\Exception $e) {
+        Log::error("PDF generation failed for receipt ID: $receiptId", [
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+        
+        return abort(500, 'PDF generation failed: ' . $e->getMessage());
+    }
 }
-
 /**
- * Get the next version number for the invoice
+ * Helper method to check if file is an image
  */
-private function getNextVersionNumber($invoiceNo, $existingFiles)
+private function isImageFile($filename)
+{
+    $imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
+    $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+    return in_array($extension, $imageExtensions);
+}private function getNextVersionNumber($invoiceNo, $existingFiles)
 {
     $versions = [];
     
-    // Extract version numbers from existing files
-    foreach ($existingFiles as $file) {
+    Log::info("=== VERSION CALCULATION START ===");
+    Log::info("Invoice No: '{$invoiceNo}'");
+    Log::info("Files to check: " . $existingFiles->count());
+    
+    foreach ($existingFiles as $index => $file) {
+        // Extract just the filename from the full path
         $fileName = basename($file->file_path);
+        Log::info("Checking file {$index}: '{$fileName}' (Full path: '{$file->file_path}')");
         
-        // Match pattern: {invoice_no}_ver_{version}.pdf
-        if (preg_match('/' . preg_quote($invoiceNo, '/') . '_ver_(\d+\.\d+)\.pdf$/', $fileName, $matches)) {
-            $versions[] = (float) $matches[1];
+        // Simplified pattern to match integer versions only: {invoice_no}_ver_{version}.pdf
+        $pattern = '/^' . preg_quote($invoiceNo, '/') . '_ver_(\d+)\.pdf$/i';
+        
+        if (preg_match($pattern, $fileName, $matches)) {
+            $version = (int) $matches[1];
+            $versions[] = $version;
+            Log::info("Found version {$version} in file: {$fileName}");
+        } else {
+            Log::info("No version pattern match for: {$fileName} (Pattern: {$pattern})");
         }
     }
     
-    // If no versions found, start with 1.0
+    Log::info("Extracted versions: " . json_encode($versions));
+    
     if (empty($versions)) {
-        return '1.0';
+        Log::info("No versions found, returning 1");
+        return 1;
     }
     
-    // Get the highest version and increment
-    $maxVersion = max($versions);
-    $nextVersion = $maxVersion + 0.1;
+    // Remove duplicates and sort to ensure we get the highest version
+    $versions = array_unique($versions);
+    sort($versions);
     
-    // Format to one decimal place
-    return number_format($nextVersion, 1);
+    $maxVersion = max($versions);
+    $nextVersion = $maxVersion + 1;
+    
+    Log::info("All versions: " . json_encode($versions));
+    Log::info("Max version: {$maxVersion}, Next version: {$nextVersion}");
+    Log::info("=== VERSION CALCULATION END ===");
+    
+    return $nextVersion;
+}
+private function generateNewPdf($targetReceipt, $invoiceNo, $receiptIds, $existingFiles)
+{
+    // ALWAYS generate new version - get ALL files for this invoice number
+    $currentFiles = ReceiptFile::whereHas('receipt', function($query) use ($invoiceNo) {
+        $query->whereHas('invoice', function($subQuery) use ($invoiceNo) {
+            $subQuery->where('invoice_no', $invoiceNo);
+        });
+    })
+    ->orderByDesc('created_at')
+    ->get();
+    
+    // Calculate the next version number using ALL files for this invoice
+    $nextVersion = $this->getNextVersionNumber($invoiceNo, $currentFiles);
+    
+    Log::info("Calculated next version: {$nextVersion} for invoice: {$invoiceNo}");
+    
+    // Create filename with invoice number and version
+    $fileName = "{$invoiceNo}_ver_{$nextVersion}.pdf";
+    $relativePath = 'receipts/' . $fileName;
+    $publicUrl = asset('storage/' . $relativePath);
+
+    // Pre-process media to avoid duplicates
+    $processedMedia = $this->processReceiptMedia($targetReceipt);
+    
+    Log::info("Processing receipt ID: {$targetReceipt->id} with " . count($processedMedia) . " media files");
+
+    // Generate the PDF with processed media
+    $viewData = [
+        'receipt' => $targetReceipt,
+        'processedMedia' => $processedMedia
+    ];
+
+    try {
+        $pdf = app('dompdf.wrapper');
+        $pdf->getDomPDF()->getOptions()->set('isRemoteEnabled', false);
+        $pdf->getDomPDF()->getOptions()->set('isPhpEnabled', true);
+        $pdf->getDomPDF()->getOptions()->set('debugKeepTemp', false);
+        
+        $pdf->loadView('pdf.invoice', $viewData);
+        $pdfOutput = $pdf->output();
+        
+        Storage::disk('public')->put($relativePath, $pdfOutput);
+
+        // Save a new entry
+        ReceiptFile::create([
+            'receipt_id' => $targetReceipt->id,
+            'file_path' => 'storage/' . $relativePath,
+        ]);
+
+        Log::info("Generated new PDF version {$nextVersion} for invoice with filename: {$fileName}, media count: " . count($processedMedia));
+        
+        // Get updated file list for the view (including the new file)
+        $allFiles = ReceiptFile::whereIn('receipt_id', $receiptIds)
+                            ->orderByDesc('created_at')
+                            ->get();
+        
+        return view('pdf.invoicepdfview', [
+            'pdfPath' => $publicUrl,
+            'fileName' => $fileName,
+            'noData' => false,
+            'allPdfs' => $allFiles,
+            'version' => $nextVersion
+        ]);
+        
+    } catch (\Exception $e) {
+        Log::error("PDF generation failed for invoice", [
+            'error' => $e->getMessage(),
+            'receipt_id' => $targetReceipt->id,
+            'media_count' => count($processedMedia)
+        ]);
+        
+        return view('pdf.invoicepdfview', [
+            'pdfPath' => null,
+            'fileName' => null,
+            'noData' => true,
+            'error' => 'PDF generation failed: ' . $e->getMessage()
+        ]);
+    }
+}
+public function deletePDF($receiptFileId)
+{
+    try {
+        $receiptFile = ReceiptFile::find($receiptFileId);
+        
+        if (!$receiptFile) {
+            return response()->json(['error' => 'PDF file not found'], 404);
+        }
+
+        // Soft delete the record
+        $receiptFile->delete();
+
+        // Log the activity
+        Activity::create([
+            'user_id' => auth()->id(),
+            'type' => 'receipt',
+            'action' => 'delete_pdf',
+            'description' => 'Soft deleted PDF file: ' . basename($receiptFile->file_path),
+            'metadata' => [
+                'receipt_id' => $receiptFile->receipt_id,
+                'file_path' => $receiptFile->file_path,
+                'receipt_file_id' => $receiptFileId
+            ]
+        ]);
+
+        return response()->json(['message' => 'PDF file deleted successfully']);
+
+    } catch (\Exception $e) {
+        Log::error("Failed to delete PDF file ID: $receiptFileId", [
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+        
+        return response()->json(['error' => 'Failed to delete PDF file'], 500);
+    }
+}
+
+/**
+ * Restore a soft deleted PDF file
+ */
+public function restorePDF($receiptFileId)
+{
+    try {
+        $receiptFile = ReceiptFile::withTrashed()->find($receiptFileId);
+        
+        if (!$receiptFile) {
+            return response()->json(['error' => 'PDF file not found'], 404);
+        }
+
+        if (!$receiptFile->trashed()) {
+            return response()->json(['error' => 'PDF file is not deleted'], 400);
+        }
+
+        // Restore the record
+        $receiptFile->restore();
+
+        // Log the activity
+        Activity::create([
+            'user_id' => auth()->id(),
+            'type' => 'receipt',
+            'action' => 'restore_pdf',
+            'description' => 'Restored PDF file: ' . basename($receiptFile->file_path),
+            'metadata' => [
+                'receipt_id' => $receiptFile->receipt_id,
+                'file_path' => $receiptFile->file_path,
+                'receipt_file_id' => $receiptFileId
+            ]
+        ]);
+
+        return response()->json(['message' => 'PDF file restored successfully']);
+
+    } catch (\Exception $e) {
+        Log::error("Failed to restore PDF file ID: $receiptFileId", [
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+        
+        return response()->json(['error' => 'Failed to restore PDF file'], 500);
+    }
+}
+
+/**
+ * Permanently delete a PDF file (also removes physical file)
+ */
+public function emptyTrash(Request $request)
+{
+    try {
+        $trashedFiles = ReceiptFile::onlyTrashed()->get();
+        $count = 0;
+        
+        foreach ($trashedFiles as $receiptFile) {
+            // Delete physical file
+            $storagePath = str_replace('storage/', '', $receiptFile->file_path);
+            if (\Storage::disk('public')->exists($storagePath)) {
+                \Storage::disk('public')->delete($storagePath);
+            }
+            
+            // Permanently delete record
+            $receiptFile->forceDelete();
+            $count++;
+        }
+        
+        Log::info("Emptied trash - permanently deleted {$count} PDFs");
+        
+        return response()->json([
+            'message' => "Trash emptied successfully. {$count} PDFs permanently deleted.",
+            'success' => true
+        ]);
+        
+    } catch (\Exception $e) {
+        Log::error("Error emptying trash: " . $e->getMessage());
+        
+        return response()->json([
+            'error' => 'Failed to empty trash.',
+            'success' => false
+        ], 500);
+    }
+}
+public function bulkDeletePDFs(Request $request)
+{
+    $request->validate([
+        'ids' => 'required|array',
+        'ids.*' => 'exists:receipt_files,id'
+    ]);
+    
+    try {
+        $count = ReceiptFile::whereIn('id', $request->ids)->delete();
+        
+        Log::info("Bulk deleted {$count} PDFs");
+        
+        return response()->json([
+            'message' => "{$count} PDFs have been moved to trash successfully.",
+            'success' => true
+        ]);
+        
+    } catch (\Exception $e) {
+        Log::error("Error bulk deleting PDFs: " . $e->getMessage());
+        
+        return response()->json([
+            'error' => 'Failed to delete selected PDFs.',
+            'success' => false
+        ], 500);
+    }
+}
+public function forceDeletePDF($receiptFileId)
+{
+    try {
+        $receiptFile = ReceiptFile::withTrashed()->find($receiptFileId);
+        
+        if (!$receiptFile) {
+            return response()->json(['error' => 'PDF file not found'], 404);
+        }
+
+        // Get file path before deletion
+        $filePath = $receiptFile->file_path;
+        $physicalPath = str_replace('storage/', '', $filePath);
+
+        // Permanently delete the record
+        $receiptFile->forceDelete();
+
+        // Optionally delete the physical file
+        if (Storage::disk('public')->exists($physicalPath)) {
+            Storage::disk('public')->delete($physicalPath);
+        }
+
+        // Log the activity
+        Activity::create([
+            'user_id' => auth()->id(),
+            'type' => 'receipt',
+            'action' => 'force_delete_pdf',
+            'description' => 'Permanently deleted PDF file: ' . basename($filePath),
+            'metadata' => [
+                'receipt_id' => $receiptFile->receipt_id,
+                'file_path' => $filePath,
+                'receipt_file_id' => $receiptFileId
+            ]
+        ]);
+
+        return response()->json(['message' => 'PDF file permanently deleted']);
+
+    } catch (\Exception $e) {
+        Log::error("Failed to permanently delete PDF file ID: $receiptFileId", [
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+        
+        return response()->json(['error' => 'Failed to permanently delete PDF file'], 500);
+    }
+}
+public function getAllPDFs($receiptId, $includeTrashed = false)
+{
+    $query = ReceiptFile::where('receipt_id', $receiptId);
+    
+    if ($includeTrashed) {
+        $query->withTrashed();
+    }
+    
+    return $query->orderByDesc('created_at')->get();
 }
 
 
-    public function getPdf($invoiceId)
+public function getTrashedPDFs($receiptId)
 {
+    try {
+        $trashedPdfs = ReceiptFile::onlyTrashed()
+            ->where('receipt_id', $receiptId)
+            ->orderByDesc('deleted_at')
+            ->get();
+
+        return response()->json([
+            'trashed_pdfs' => $trashedPdfs,
+            'count' => $trashedPdfs->count()
+        ]);
+
+    } catch (\Exception $e) {
+        Log::error("Failed to get trashed PDFs for receipt ID: $receiptId", [
+            'error' => $e->getMessage()
+        ]);
+        
+        return response()->json(['error' => 'Failed to get trashed PDFs'], 500);
+    }
+}
+
+/**
+ * Bulk restore multiple PDF files
+ */
+public function bulkRestorePDFs(Request $request)
+{
+    $request->validate([
+        'receipt_file_ids' => 'required|array',
+        'receipt_file_ids.*' => 'exists:receipt_files,id'
+    ]);
+
+    try {
+        $restoredCount = 0;
+        
+        foreach ($request->receipt_file_ids as $receiptFileId) {
+            $receiptFile = ReceiptFile::withTrashed()->find($receiptFileId);
+            
+            if ($receiptFile && $receiptFile->trashed()) {
+                $receiptFile->restore();
+                $restoredCount++;
+            }
+        }
+
+        // Log the activity
+        Activity::create([
+            'user_id' => auth()->id(),
+            'type' => 'receipt',
+            'action' => 'bulk_restore_pdf',
+            'description' => "Bulk restored {$restoredCount} PDF files",
+            'metadata' => [
+                'receipt_file_ids' => $request->receipt_file_ids,
+                'restored_count' => $restoredCount
+            ]
+        ]);
+
+        return response()->json([
+            'message' => "Successfully restored {$restoredCount} PDF files",
+            'restored_count' => $restoredCount
+        ]);
+
+    } catch (\Exception $e) {
+        Log::error("Failed to bulk restore PDFs", [
+            'error' => $e->getMessage(),
+            'receipt_file_ids' => $request->receipt_file_ids
+        ]);
+        
+        return response()->json(['error' => 'Failed to restore PDF files'], 500);
+    }
+}
+
+/**
+ * Bulk permanently delete multiple PDF files
+ */
+public function bulkForceDeletePDFs(Request $request)
+{
+    $request->validate([
+        'receipt_file_ids' => 'required|array',
+        'receipt_file_ids.*' => 'exists:receipt_files,id'
+    ]);
+
+    try {
+        $deletedCount = 0;
+        $deletedFiles = [];
+        
+        foreach ($request->receipt_file_ids as $receiptFileId) {
+            $receiptFile = ReceiptFile::withTrashed()->find($receiptFileId);
+            
+            if ($receiptFile) {
+                $filePath = $receiptFile->file_path;
+                $physicalPath = str_replace('storage/', '', $filePath);
+                
+                // Store info before deletion
+                $deletedFiles[] = [
+                    'id' => $receiptFileId,
+                    'path' => $filePath,
+                    'receipt_id' => $receiptFile->receipt_id
+                ];
+                
+                // Permanently delete the record
+                $receiptFile->forceDelete();
+                
+                // Delete physical file
+                if (Storage::disk('public')->exists($physicalPath)) {
+                    Storage::disk('public')->delete($physicalPath);
+                }
+                
+                $deletedCount++;
+            }
+        }
+
+        // Log the activity
+        Activity::create([
+            'user_id' => auth()->id(),
+            'type' => 'receipt',
+            'action' => 'bulk_force_delete_pdf',
+            'description' => "Bulk permanently deleted {$deletedCount} PDF files",
+            'metadata' => [
+                'deleted_files' => $deletedFiles,
+                'deleted_count' => $deletedCount
+            ]
+        ]);
+
+        return response()->json([
+            'message' => "Successfully deleted {$deletedCount} PDF files permanently",
+            'deleted_count' => $deletedCount
+        ]);
+
+    } catch (\Exception $e) {
+        Log::error("Failed to bulk force delete PDFs", [
+            'error' => $e->getMessage(),
+            'receipt_file_ids' => $request->receipt_file_ids
+        ]);
+        
+        return response()->json(['error' => 'Failed to delete PDF files'], 500);
+    }
+}
+
+/**
+ * Clean up old trashed files (can be run via cron job)
+ */
+public function cleanupOldTrashedPDFs($daysOld = 30)
+{
+    try {
+        $cutoffDate = now()->subDays($daysOld);
+        
+        $oldTrashedFiles = ReceiptFile::onlyTrashed()
+            ->where('deleted_at', '<', $cutoffDate)
+            ->get();
+
+        $deletedCount = 0;
+        
+        foreach ($oldTrashedFiles as $file) {
+            $physicalPath = str_replace('storage/', '', $file->file_path);
+            
+            // Delete physical file
+            if (Storage::disk('public')->exists($physicalPath)) {
+                Storage::disk('public')->delete($physicalPath);
+            }
+            
+            // Permanently delete record
+            $file->forceDelete();
+            $deletedCount++;
+        }
+
+        Log::info("Cleaned up {$deletedCount} old trashed PDF files older than {$daysOld} days");
+
+        return response()->json([
+            'message' => "Successfully cleaned up {$deletedCount} old trashed files",
+            'deleted_count' => $deletedCount
+        ]);
+
+    } catch (\Exception $e) {
+        Log::error("Failed to cleanup old trashed PDFs", [
+            'error' => $e->getMessage()
+        ]);
+        
+        return response()->json(['error' => 'Failed to cleanup old files'], 500);
+    }
+}
+
+/**
+ * Get PDF statistics
+ */
+public function getPDFStats($receiptId = null)
+{
+    try {
+        $query = ReceiptFile::withTrashed();
+        
+        if ($receiptId) {
+            $query->where('receipt_id', $receiptId);
+        }
+        
+        $stats = [
+            'total' => $query->count(),
+            'active' => $query->whereNull('deleted_at')->count(),
+            'trashed' => $query->whereNotNull('deleted_at')->count(),
+            'disk_usage' => 0
+        ];
+        
+        // Calculate disk usage for active files
+        $activeFiles = $query->whereNull('deleted_at')->get();
+        foreach ($activeFiles as $file) {
+            $physicalPath = str_replace('storage/', '', $file->file_path);
+            $fullPath = storage_path('app/public/' . $physicalPath);
+            
+            if (file_exists($fullPath)) {
+                $stats['disk_usage'] += filesize($fullPath);
+            }
+        }
+        
+        // Convert bytes to MB
+        $stats['disk_usage_mb'] = round($stats['disk_usage'] / 1024 / 1024, 2);
+        
+        return response()->json($stats);
+
+    } catch (\Exception $e) {
+        Log::error("Failed to get PDF statistics", [
+            'error' => $e->getMessage(),
+            'receipt_id' => $receiptId
+        ]);
+        
+        return response()->json(['error' => 'Failed to get statistics'], 500);
+    }
+}
+
+// Add this to your controller method (modify your existing getPdf method)
+public function getPdf($invoiceId)
+{
+    // Your existing code remains the same until the return statements...
+    
     // Log the invoice_id we're searching for
     Log::info("Attempting to get receipts for invoice_id: {$invoiceId}");
 
@@ -1226,6 +1918,9 @@ private function getNextVersionNumber($invoiceNo, $existingFiles)
             'pdfPath' => null,
             'fileName' => null,
             'noData' => true,
+            'allPdfs' => collect(),
+            'activePaginatedPdfs' => null,
+            'trashedPaginatedPdfs' => null,
         ]);
     }
 
@@ -1237,65 +1932,167 @@ private function getNextVersionNumber($invoiceNo, $existingFiles)
     $receiptIds = $receipts->pluck('id');
     Log::info("Found receipts for invoice_id: {$invoiceId}, receipt_ids: " . implode(', ', $receiptIds->toArray()));
 
-    // Step 2: Get all files associated with these receipts
-    $receiptFiles = ReceiptFile::whereIn('receipt_id', $receiptIds)
-                            ->orderByDesc('created_at')
-                            ->get();
+    // Get all PDFs (including soft deleted ones)
+    $allPdfs = ReceiptFile::withTrashed()
+                    ->whereIn('receipt_id', $receiptIds)
+                    ->orderByDesc('created_at')
+                    ->get();
 
-    Log::info("Found " . $receiptFiles->count() . " files for receipt_ids: " . implode(', ', $receiptIds->toArray()));
+    // Separate active and trashed PDFs
+    $activePdfs = $allPdfs->whereNull('deleted_at');
+    $trashedPdfs = $allPdfs->whereNotNull('deleted_at');
 
-    // If no files are found, log and return empty response
-    if ($receiptFiles->isEmpty()) {
-        Log::info("No files found for receipt_ids: " . implode(', ', $receiptIds->toArray()));
+    // Paginate separately for active and trashed PDFs
+    $perPage = 10;
+    $currentPage = request()->get('page', 1);
+    $trashedPage = request()->get('trashed_page', 1);
+
+    // Create paginated collection for active PDFs
+    $activePaginatedPdfs = new \Illuminate\Pagination\LengthAwarePaginator(
+        $activePdfs->forPage($currentPage, $perPage),
+        $activePdfs->count(),
+        $perPage,
+        $currentPage,
+        ['path' => request()->url(), 'pageName' => 'page']
+    );
+
+    // Create paginated collection for trashed PDFs
+    $trashedPaginatedPdfs = new \Illuminate\Pagination\LengthAwarePaginator(
+        $trashedPdfs->forPage($trashedPage, $perPage),
+        $trashedPdfs->count(),
+        $perPage,
+        $trashedPage,
+        ['path' => request()->url(), 'pageName' => 'trashed_page']
+    );
+
+    // AJAX REQUEST HANDLING - Add this section
+    if (request()->ajax()) {
+        $ajaxType = request()->get('ajax');
+        
+        if ($ajaxType === 'active_pdfs') {
+            return view('pdf.partials.active-pdfs', [
+                'activePaginatedPdfs' => $activePaginatedPdfs,
+                'activePdfs' => $activePdfs->count(),
+                'fileName' => basename($allPdfs->first()->file_path ?? ''),
+            ])->render();
+        }
+        
+        if ($ajaxType === 'trashed_pdfs') {
+            return view('pdf.partials.trashed-pdfs', [
+                'trashedPaginatedPdfs' => $trashedPaginatedPdfs,
+                'trashedPdfs' => $trashedPdfs->count(),
+            ])->render();
+        }
+    }
+
+    // Check if we need to generate a new PDF or use existing one
+    $existingPdf = $activePdfs->first();
+    
+    if ($existingPdf && \Storage::disk('public')->exists(str_replace('storage/', '', $existingPdf->file_path))) {
+        // Use existing PDF
+        Log::info("Using existing PDF for invoice_id: {$invoiceId}, file: {$existingPdf->file_path}");
         return view('pdf.invoicepdfview', [
-            'pdfPath' => null,
-            'fileName' => null,
-            'noData' => true,
+            'pdfPath' => asset($existingPdf->file_path),
+            'fileName' => basename($existingPdf->file_path),
+            'noData' => false,
+            'allPdfs' => $allPdfs,
+            'activePaginatedPdfs' => $activePaginatedPdfs,
+            'trashedPaginatedPdfs' => $trashedPaginatedPdfs,
+            'totalPdfs' => $allPdfs->count(),
+            'activePdfs' => $activePdfs->count(),
+            'trashedPdfs' => $trashedPdfs->count(),
         ]);
-    }
-
-    // For simplicity, we'll use the most recent file found
-    $latestFile = $receiptFiles->first();
-    Log::info("Found latest file for receipt_id: {$latestFile->receipt_id}, file: {$latestFile->file_path}");
-
-    // Check if the file exists in storage
-    if (!Storage::disk('public')->exists(str_replace('storage/', '', $latestFile->file_path))) {
-        
-        // Calculate the next version number
-        $nextVersion = $this->getNextVersionNumber($invoiceNo, $receiptFiles);
-        
-        // Create filename with invoice number and version
-        $fileName = "{$invoiceNo}_ver_{$nextVersion}.pdf";
-        $relativePath = 'receipts/' . $fileName;
-        $publicUrl = asset('storage/' . $relativePath);
-
-        // Generate the PDF
-        $pdf = app('dompdf.wrapper')->loadView('pdf.invoice', ['receipt' => $receipts->first()]);
-        Storage::disk('public')->put($relativePath, $pdf->output());
-
-        // Save a new entry
-        ReceiptFile::create([
-            'receipt_id' => $receipts->first()->id,
-            'file_path' => 'storage/' . $relativePath,
-        ]);
-
-        Log::info("Generated new PDF for invoice ID: {$invoiceId} with filename: {$fileName}");
     } else {
-        // Use the latest existing file
-        $fileName = basename($latestFile->file_path);
-        $publicUrl = asset($latestFile->file_path);
+        // Generate new PDF only if no existing PDF found or file doesn't exist
+        Log::info("Generating NEW PDF for invoice_id: {$invoiceId} with invoice_no: {$invoiceNo}");
+        $pdfResult = $this->generateNewPdf($receipts->first(), $invoiceNo, $receiptIds, $allPdfs);
+        
+        // Refresh the collections after PDF generation
+        $allPdfs = ReceiptFile::withTrashed()
+                        ->whereIn('receipt_id', $receiptIds)
+                        ->orderByDesc('created_at')
+                        ->get();
+        
+        $activePdfs = $allPdfs->whereNull('deleted_at');
+        $trashedPdfs = $allPdfs->whereNotNull('deleted_at');
 
-        Log::info("Using existing latest PDF for invoice ID: {$invoiceId}, file: {$fileName}");
+        // Recreate paginated collections with updated data
+        $activePaginatedPdfs = new \Illuminate\Pagination\LengthAwarePaginator(
+            $activePdfs->forPage($currentPage, $perPage),
+            $activePdfs->count(),
+            $perPage,
+            $currentPage,
+            ['path' => request()->url(), 'pageName' => 'page']
+        );
+
+        $trashedPaginatedPdfs = new \Illuminate\Pagination\LengthAwarePaginator(
+            $trashedPdfs->forPage($trashedPage, $perPage),
+            $trashedPdfs->count(),
+            $perPage,
+            $trashedPage,
+            ['path' => request()->url(), 'pageName' => 'trashed_page']
+        );
+        
+        // Add pagination data to the view
+        $pdfResult['activePaginatedPdfs'] = $activePaginatedPdfs;
+        $pdfResult['trashedPaginatedPdfs'] = $trashedPaginatedPdfs;
+        $pdfResult['totalPdfs'] = $allPdfs->count();
+        $pdfResult['activePdfs'] = $activePdfs->count();
+        $pdfResult['trashedPdfs'] = $trashedPdfs->count();
+        
+        return view('pdf.invoicepdfview', $pdfResult);
     }
-
-    // Return the view with the generated or existing PDF details
-    return view('pdf.invoicepdfview', [
-        'pdfPath' => $publicUrl,
-        'fileName' => $fileName,
-        'noData' => false,
-        'allPdfs' => $receiptFiles
-    ]);
 }
+/**
+ * Process receipt media to avoid duplicates and handle errors
+ */
+private function processReceiptMedia($receipt)
+{
+    $processedMedia = [];
+    
+    if (!$receipt->receiptMedia || $receipt->receiptMedia->count() === 0) {
+        Log::info("No media found for receipt ID: {$receipt->id}");
+        return $processedMedia;
+    }
+    
+    // Create a unique collection to avoid duplicates
+    $uniqueMedia = $receipt->receiptMedia->unique('receipt_media');
+    
+    Log::info("Original media count: {$receipt->receiptMedia->count()}, Unique media count: {$uniqueMedia->count()}");
+    
+    foreach ($uniqueMedia as $index => $media) {
+        $fullPath = storage_path('app/public/' . $media->receipt_media);
+        $isImage = $this->isImageFile($media->receipt_media);
+        $exists = file_exists($fullPath);
+        
+        // Skip if file doesn't exist or path is empty
+        if (!$exists || empty($media->receipt_media)) {
+            Log::warning("Skipping media - File not found or empty path: {$media->receipt_media}");
+            continue;
+        }
+        
+        $processedMedia[] = [
+            'original' => $media,
+            'index' => $index,
+            'path' => $media->receipt_media,
+            'full_path' => $fullPath,
+            'is_image' => $isImage,
+            'exists' => $exists,
+            'filename' => basename($media->receipt_media),
+            'extension' => strtolower(pathinfo($media->receipt_media, PATHINFO_EXTENSION))
+        ];
+        
+        Log::info("Added media {$index}: Path={$media->receipt_media}, IsImage={$isImage}, Exists={$exists}");
+    }
+    
+    Log::info("Final processed media count: " . count($processedMedia));
+    return $processedMedia;
+}
+
+/**
+ * Helper method to check if file is an image
+ */
+
 
 /**
  * Get the next version number for the invoice
@@ -1333,26 +2130,70 @@ public function getMyInvoices()
 public function updateGrossMonth(Request $request, $id)
 {
     try {
+        // Validate the request
+        $request->validate([
+            'gross_month' => 'required|date_format:Y-m|before_or_equal:' . now()->addYear()->format('Y-m')
+        ]);
+
+        // Convert Y-m to Y-m-d format for database storage
+        $grossMonthFormatted = $request->gross_month . '-01';
+
         $invoice = Invoice::findOrFail($id);
-        $invoice->gross_month = $request->gross_month;
+        $oldGrossMonth = $invoice->gross_month;
+        $invoice->gross_month = $grossMonthFormatted; // Use the formatted date
         $invoice->save();
 
-        // ✅ Log the activity
+        // Enhanced activity logging
         Activity::create([
-            'user_id' => auth()->id(), // Or session('id') if you're not using Laravel auth
+            'user_id' => auth()->id(),
             'type' => 'Invoice',
             'action' => 'Update Gross Month',
-            'description' => 'Updated gross month for Invoice #' . $invoice->invoice_no,
+            'description' => 'Updated gross month for Invoice #' . $invoice->invoice_no . ' from ' . 
+                           ($oldGrossMonth ? \Carbon\Carbon::parse($oldGrossMonth)->format('M Y') : 'N/A') . 
+                           ' to ' . \Carbon\Carbon::parse($request->gross_month)->format('M Y'),
             'metadata' => [
                 'invoice_id' => $invoice->id,
-                'new_gross_month' => $request->gross_month,
+                'invoice_no' => $invoice->invoice_no,
+                'old_gross_month' => $oldGrossMonth,
+                'new_gross_month' => $grossMonthFormatted, // Use formatted date
+                'input_value' => $request->gross_month, // Keep original input for reference
+                'updated_at' => now()->toISOString(),
             ],
         ]);
 
-        return response()->json(['success' => true, 'message' => 'Gross month updated successfully.']);
+        return response()->json([
+            'success' => true, 
+            'message' => 'Gross month updated successfully.',
+            'data' => [
+                'formatted_date' => \Carbon\Carbon::parse($grossMonthFormatted)->format('M Y'),
+                'invoice_id' => $invoice->id
+            ]
+        ]);
+
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        return response()->json([
+            'success' => false, 
+            'message' => 'Validation failed.',
+            'errors' => $e->errors()
+        ], 422);
+    } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        return response()->json([
+            'success' => false, 
+            'message' => 'Invoice not found.'
+        ], 404);
     } catch (\Exception $e) {
-        return response()->json(['success' => false, 'message' => 'Failed to update gross month.'], 500);
+        \Log::error('Failed to update gross month: ' . $e->getMessage(), [
+            'invoice_id' => $id,
+            'user_id' => auth()->id(),
+            'gross_month' => $request->gross_month
+        ]);
+        
+        return response()->json([
+            'success' => false, 
+            'message' => 'Failed to update gross month. Please try again.'
+        ], 500);
     }
 }
+
 
 }

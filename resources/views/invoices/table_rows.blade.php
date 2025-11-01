@@ -69,12 +69,17 @@
 
         <td>
         <div class="btn-group action-buttons" role="group">
-                        <button type="button" class="btn btn-sm action-btn view-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="View Details">
-                            <i class="bi bi-eye"></i>
-                        </button>
-                        <button type="button" class="btn btn-sm action-btn edit-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="Edit Invoice">
-                            <i class="bi bi-pencil"></i>
-                        </button>
+                      <a href="{{ route('invoice.view', ['id' => $invoice->id]) }}" 
+   class="btn btn-sm action-btn view-btn" 
+   data-bs-toggle="tooltip" 
+   title="View Details">
+    <i class="bi bi-eye"></i>
+</a>
+
+                     <a href="{{ route('invoices.create', ['id' => $invoice->id]) }}" class="btn btn-sm action-btn edit-btn" data-bs-toggle="tooltip" title="Edit Invoice">
+    <i class="bi bi-pencil"></i>
+</a>
+
                         @if(userHasPermission('delete_invoice'))
                         <button type="button" class="btn btn-sm action-btn delete-btn" data-id="{{ $invoice->id }}" data-bs-toggle="tooltip" title="Delete Invoice">
                             <i class="bi bi-trash"></i>

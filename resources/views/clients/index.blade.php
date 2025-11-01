@@ -478,6 +478,8 @@
     </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ asset('js/invoices.js') }}"></script>
 
 <script>
    document.addEventListener('DOMContentLoaded', function () {

@@ -7,6 +7,7 @@ use App\Models\BankAccount;
 use App\Models\Client;
 use App\Models\CompanyAddress;
 use App\Models\Invoice;
+use App\Models\InvoiceSeries;
 use App\Models\Receipt;
 use App\Models\ReceiptFile;
 use App\Models\ReceiptItem;
@@ -32,116 +33,399 @@ class InvoicesController extends Controller
      * @return \Illuminate\Http\Response
      */
     use ChecksDynamicPermissions;
-    public function index(Request $request)
-    {
-        // Debug request data
-        Log::info('Request data:', $request->all());
+   public function index(Request $request)
+{
+    // Debug request data
+    Log::info('Request data:', $request->all());
+
+    // Get the current user using your custom trait method
+    $user = $this->getCurrentUser();  // Assuming getCurrentUser() is available via the trait
     
-        // Get the current user using your custom trait method
-        $user = $this->getCurrentUser();  // Assuming getCurrentUser() is available via the trait
-        
-        if (!$user) {
-            abort(403, 'User not found');
-        }
+    if (!$user) {
+        abort(403, 'User not found');
+    }
+
+    // Check if the user is an admin using your custom logic
+     $isAdmin = $user->isAdmin(); // Use the proper isAdmin() method
     
-        // Check if the user is an admin using your custom logic
-         $isAdmin = $user->isAdmin(); // Use the proper isAdmin() method
-        
-        // Start query
-        $query = Invoice::with(['client', 'user']);
+    // Start query
+    $query = Invoice::with(['client', 'user']);
+
+    // If the user is not an admin, filter invoices based on the user's ID
+    if (!$isAdmin) {
+        Log::info('Non-admin user detected, filtering invoices based on user client_id');
+        $query->where('user_id', $user->id);  // Assuming each invoice is associated with a user
+    }
+
+    // Search
+    if ($request->has('search') && $request->search != '') {
+        $search = $request->search;
+        Log::info('Search term detected:', ['term' => $search]);
+
+        $query->where(function($q) use ($search) {
+            $q->where('invoice_no', 'like', "%{$search}%")
+              ->orWhere('description', 'like', "%{$search}%")
+              ->orWhereHas('client', function($subq) use ($search) {
+                  $subq->where('client_name', 'like', "%{$search}%");
+              });
+        });
+
+        // Debug search query
+        Log::info('Search query SQL:', ['sql' => $query->toSql(), 'bindings' => $query->getBindings()]);
+    } else {
+        Log::info('No search term found in request');
+    }
+
+    // Filter by client
+    if ($request->has('client_id') && $request->client_id != '') {
+        Log::info('Client filter detected:', ['client_id' => $request->client_id]);
+        $query->where('client_id', $request->client_id);
+    }
+
+    // Filter by status
+    if ($request->has('status') && $request->status != '') {
+        Log::info('Status filter detected:', ['status' => $request->status]);
+        $query->where('status', $request->status);
+    }
+
+    // Handle sorting
+    $sortBy = $request->get('sort_by', 'created_at'); // Default sort by created_at
+    $sortDirection = $request->get('sort_direction', 'desc'); // Default descending
     
-        // If the user is not an admin, filter invoices based on the user's ID
-        if (!$isAdmin) {
-            Log::info('Non-admin user detected, filtering invoices based on user client_id');
-            $query->where('user_id', $user->id);  // Assuming each invoice is associated with a user
-        }
+    // Validate sort parameters
+    $allowedSortFields = ['created_at', 'invoice_no', 'client_name', 'status', 'amount', 'due_date'];
+    $allowedDirections = ['asc', 'desc'];
     
-        // Search
-        if ($request->has('search') && $request->search != '') {
-            $search = $request->search;
-            Log::info('Search term detected:', ['term' => $search]);
-    
-            $query->where(function($q) use ($search) {
-                $q->where('invoice_no', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%")
-                  ->orWhereHas('client', function($subq) use ($search) {
-                      $subq->where('client_name', 'like', "%{$search}%");
-                  });
-            });
-    
-            // Debug search query
-            Log::info('Search query SQL:', ['sql' => $query->toSql(), 'bindings' => $query->getBindings()]);
-        } else {
-            Log::info('No search term found in request');
-        }
-    
-        // Filter by client
-        if ($request->has('client_id') && $request->client_id != '') {
-            Log::info('Client filter detected:', ['client_id' => $request->client_id]);
-            $query->where('client_id', $request->client_id);
-        }
-    
-        // Filter by status
-        if ($request->has('status') && $request->status != '') {
-            Log::info('Status filter detected:', ['status' => $request->status]);
-            $query->where('status', $request->status);
-        }
-    
-        // Default ordering
-        $query->orderBy('date_issued', 'desc');
-    
-        // Debug final query before pagination
-        Log::info('Final query SQL:', ['sql' => $query->toSql(), 'bindings' => $query->getBindings()]);
-    
-        $invoices = $query->paginate(10);
-        Log::info('Invoices count:', ['count' => $invoices->count(), 'total' => $invoices->total()]);
-    
-        if ($request->ajax()) {
-            Log::info('Returning AJAX response');
-            return view('invoices.table', compact('invoices'))->render();
-        }
-    
-        $clients = Client::all();
-        
-        $bankAccounts = BankAccount::all();
-        $companyAddresses = CompanyAddress::all();
-        Log::info('Returning full page view');
-        return view('invoices.index', compact('invoices', 'clients','bankAccounts','companyAddresses'));
+    if (!in_array($sortBy, $allowedSortFields)) {
+        $sortBy = 'created_at';
     }
     
-    public function create(Request $request)
-    {
-        $invoiceId = $request->input('id');
-        
-        // Get the invoice record (optional: with client and address)
-        $invoice = Invoice::with(['client.address'])->find($invoiceId);
+    if (!in_array($sortDirection, $allowedDirections)) {
+        $sortDirection = 'desc';
+    }
+
+    // Apply sorting
+    if ($sortBy === 'client_name') {
+        // Sort by related client name
+        $query->leftJoin('clients', 'invoices.client_id', '=', 'clients.id')
+              ->orderBy('clients.client_name', $sortDirection)
+              ->select('invoices.*');
+    } else {
+        // Sort by invoice fields
+        $query->orderBy($sortBy, $sortDirection);
+    }
+
+    Log::info('Sorting applied:', ['sort_by' => $sortBy, 'direction' => $sortDirection]);
+
+    // Debug final query before pagination
+    Log::info('Final query SQL:', ['sql' => $query->toSql(), 'bindings' => $query->getBindings()]);
+
+    $invoices = $query->paginate(10);
+    Log::info('Invoices count:', ['count' => $invoices->count(), 'total' => $invoices->total()]);
+
+    if ($request->ajax()) {
+        Log::info('Returning AJAX response');
+        return view('invoices.table', compact('invoices'))->render();
+    }
+
+    $clients = Client::all();
     
-        // Get the latest receipt for the given invoice ID
+    $bankAccounts = BankAccount::all();
+    $companyAddresses = CompanyAddress::all();
+    Log::info('Returning full page view');
+    return view('invoices.index', compact('invoices', 'clients','bankAccounts','companyAddresses'));
+}
+    public function createNew()
+{
+    // Generate a temporary session ID for the draft invoice
+    $draftId = 'draft_' . uniqid();
+    
+    // Create draft invoice data in session
+    $draftInvoice = [
+        'id' => $draftId,
+        'invoice_no' => $this->generateTempInvoiceNumber(),
+        'date_issued' => now()->toDateString(),
+        'user_id' => auth()->id(),
+        'status' => 'draft',
+        'currency' => 'USD', // default currency
+        'amount' => 0,
+        'is_draft' => true,
+        'created_at' => now()->toISOString(),
+    ];
+    
+    // Store in session
+    session()->put("invoice_draft_{$draftId}", $draftInvoice);
+    
+    // Also keep track of all draft IDs for cleanup
+    $draftIds = session()->get('invoice_draft_ids', []);
+    $draftIds[] = $draftId;
+    session()->put('invoice_draft_ids', $draftIds);
+    // Test the checking method directly
+//$exists = InvoiceSeries::isInvoiceNumberUsed('F', 1, 2025);
+//dd($exists); // Should return true if F0012025 exists in your database
+
+// Check what's actually in your invoices table
+//$invoices = DB::table('invoices')->pluck('invoice_no');
+//dd($invoices->toArray()); // See all invoice numbers
+    // Redirect to the creation form with the draft ID
+    return redirect()->route('invoices.create', ['draft_id' => $draftId]);
+}
+private function generateTempInvoiceNumber($series = null)
+{
+    $invoiceData = InvoiceSeries::getNextNumber($series);
+    
+    return $invoiceData['series'] . 
+           str_pad($invoiceData['number'], 3, '0', STR_PAD_LEFT) . 
+           $invoiceData['year'];
+}
+
+
+/**
+ * Get draft invoice from session
+ */
+public function getDraftInvoice($draftId)
+{
+    $draft = session()->get("invoice_draft_{$draftId}");
+
+    Log::info("Fetching draft invoice", [
+        'draftId' => $draftId,
+        'session_key' => "invoice_draft_{$draftId}",
+        'draft' => $draft
+    ]);
+
+    return $draft;
+}
+
+/**
+ * Update draft invoice in session
+ */
+public function updateDraftInvoice($draftId, $data)
+{
+    $draft = session()->get("invoice_draft_{$draftId}", []);
+    $draft = array_merge($draft, $data);
+    $draft['updated_at'] = now()->toISOString();
+    
+    session()->put("invoice_draft_{$draftId}", $draft);
+    return $draft;
+}
+
+/**
+ * Save draft invoice to database
+ */
+public function saveDraftInvoice(Request $request, $draftId)
+{
+    try {
+        DB::beginTransaction();
+        
+        // Get draft from session
+        $draftData = $this->getDraftInvoice($draftId);
+        
+        if (!$draftData) {
+            throw new \Exception('Draft invoice not found in session');
+        }
+        
+        // Validate the draft data
+        $validated = $request->validate([
+            'client_id' => 'required|exists:clients,id',
+            'description' => 'nullable|string',
+            'amount' => 'required|numeric|min:0',
+            'currency' => 'required|string|max:3',
+            'date_issued' => 'required|date',
+            'status' => 'required|string',
+            // Add other validation rules as needed
+        ]);
+        
+        // Remove draft-specific fields and prepare for database
+        $invoiceData = array_merge($draftData, $validated);
+        unset($invoiceData['id'], $invoiceData['is_draft']);
+        
+        // Don't set invoice_no here - let the Invoice model's boot method handle it
+        // Or if you want to be explicit:
+        // $invoiceNumberData = InvoiceSeries::getNextAvailableNumber();
+        // $invoiceData['invoice_no'] = $invoiceNumberData['formatted'];
+        
+        // Create the actual invoice (boot method will handle invoice_no generation)
+        $invoice = Invoice::create($invoiceData);
+        
+        // Clean up session
+        $this->cleanupDraft($draftId);
+        
+        DB::commit();
+        
+        return response()->json([
+            'success' => true,
+            'message' => 'Invoice saved successfully',
+            'invoice' => $invoice,
+            'redirect' => route('invoices.show', $invoice->id)
+        ]);
+        
+    } catch (\Exception $e) {
+        DB::rollBack();
+        Log::error('Error saving draft invoice', [
+            'draft_id' => $draftId,
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+        
+        return response()->json([
+            'success' => false,
+            'message' => 'Error saving invoice: ' . $e->getMessage()
+        ], 500);
+    }
+}
+
+/**
+ * Clean up draft from session
+ */
+private function cleanupDraft($draftId)
+{
+    // Remove the draft data
+    session()->forget("invoice_draft_{$draftId}");
+    
+    // Update the draft IDs list
+    $draftIds = session()->get('invoice_draft_ids', []);
+    $draftIds = array_filter($draftIds, function($id) use ($draftId) {
+        return $id !== $draftId;
+    });
+    session()->put('invoice_draft_ids', $draftIds);
+}
+
+/**
+ * Discard draft invoice
+ */
+public function discardDraft($draftId)
+{
+    $this->cleanupDraft($draftId);
+    
+    return response()->json([
+        'success' => true,
+        'message' => 'Draft discarded successfully',
+        'redirect' => route('invoices.index')
+    ]);
+}
+
+/**
+ * Auto-save draft invoice (for periodic saves)
+ */
+public function autoSaveDraft(Request $request, $draftId)
+{
+    try {
+        $data = $request->only([
+            'client_id', 'description', 'amount', 'currency', 
+            'date_issued', 'status', 'expenses', 'revenue',
+            'special_mention', 'company_address_id'
+        ]);
+        
+        $draft = $this->updateDraftInvoice($draftId, $data);
+        
+        return response()->json([
+            'success' => true,
+            'message' => 'Draft auto-saved',
+            'draft' => $draft
+        ]);
+        
+    } catch (\Exception $e) {
+        Log::error('Error auto-saving draft', [
+            'draft_id' => $draftId,
+            'error' => $e->getMessage()
+        ]);
+        
+        return response()->json([
+            'success' => false,
+            'message' => 'Error auto-saving draft'
+        ], 500);
+    }
+}
+
+/**
+ * Clean up old drafts (call this periodically or on login)
+ */
+public function cleanupOldDrafts()
+{
+    $draftIds = session()->get('invoice_draft_ids', []);
+    $cutoffTime = now()->subHours(24); // Remove drafts older than 24 hours
+    
+    foreach ($draftIds as $key => $draftId) {
+        $draft = session()->get("invoice_draft_{$draftId}");
+        
+        if (!$draft) {
+            unset($draftIds[$key]);
+            continue;
+        }
+        
+        $createdAt = \Carbon\Carbon::parse($draft['created_at']);
+        
+        if ($createdAt->lt($cutoffTime)) {
+            session()->forget("invoice_draft_{$draftId}");
+            unset($draftIds[$key]);
+        }
+    }
+    
+    session()->put('invoice_draft_ids', array_values($draftIds));
+}
+
+  public function create(Request $request)
+{
+    $invoiceId = $request->input('id');
+    $draftId = $request->get('draft_id');
+
+    $invoice = null;
+    $receipt = null;
+    $isDraft = false;
+
+    if ($draftId) {
+        $draftData = $this->getDraftInvoice($draftId);
+
+        if ($draftData) {
+            $isDraft = true;
+            $invoice = (object) $draftData;
+        } else {
+            return redirect()->route('invoices.createNew');
+        }
+    }
+
+    if (!$invoice && $invoiceId) {
+        $invoice = Invoice::with(['client.address'])->find($invoiceId);
+
+        if (!$invoice) {
+            return redirect()->route('invoices.index')->with('error', 'Invoice not found');
+        }
+
         $receipt = Receipt::with(['receiptItems', 'client.address', 'receiptMedia'])
             ->where('invoice_id', $invoiceId)
-            ->latest('created_at') // get the latest receipt by creation date
-            ->first(); // get the latest (or null if none exists)
-    
-        // Log the latest receipt to see what's being retrieved
+            ->latest('created_at')
+            ->first();
+
         Log::info($receipt);
-    
-        // Get all clients (for the dropdown)
-        $clients = Client::all();
-    
-        // Get all bank accounts
-        $bankAccounts = BankAccount::all();
-        $companyAddresses = CompanyAddress::all();
-        // Pass the data to the view
-        return view('invoices.creation', compact('clients', 'invoice', 'invoiceId', 'receipt', 'bankAccounts','companyAddresses'));
     }
- public function Modalcreate($task_id)
+
+    // ❗ Only redirect if neither a draft nor an invoice was loaded
+    if (!$invoice) {
+        return redirect()->route('invoices.createNew');
+    }
+
+    $clients = Client::all();
+    $bankAccounts = BankAccount::all();
+    $companyAddresses = CompanyAddress::all();
+
+    return view('invoices.creation', compact(
+        'clients',
+        'invoice',
+        'isDraft',
+        'invoiceId',
+        'receipt',
+        'bankAccounts',
+        'companyAddresses'
+    ));
+}
+
+public function Modalcreate($task_id)
 {
     $task = Task::find($task_id);
-
     if (!$task) {
         abort(404, 'Task not found');
     }
-
+    
     // Get the invoice linked to this task through the TaskInvoice pivot table
     $taskInvoice = TaskInvoice::where('task_id', $task_id)->first();
     
@@ -149,7 +433,8 @@ class InvoicesController extends Controller
     $invoiceId = null;
     $receipt = null;
     $invoiceTasks = collect(); // Empty collection as default
-
+    $tempInvoiceNumber = null; // Add this for new invoices
+    
     if ($taskInvoice) {
         // Task is linked to an invoice - populate the data
         $invoiceId = $taskInvoice->invoice_id;
@@ -162,12 +447,10 @@ class InvoicesController extends Controller
                 ->where('invoice_id', $invoiceId)
                 ->latest('created_at')
                 ->first();
-
             // Get all tasks associated with this invoice
             $invoiceTasks = TaskInvoice::with(['task'])
                 ->where('invoice_id', $invoiceId)
                 ->get();
-
             Log::info('Task is linked to existing invoice', [
                 'task_id' => $task_id,
                 'invoice_id' => $invoiceId,
@@ -188,15 +471,19 @@ class InvoicesController extends Controller
             ]);
         }
     } else {
+        // Task is not linked to any invoice - generate temp invoice number for new invoice
+        $tempInvoiceNumber = $this->generateTempInvoiceNumber();
+        
         Log::info('Task is not linked to any invoice - creating new', [
-            'task_id' => $task_id
+            'task_id' => $task_id,
+            'temp_invoice_number' => $tempInvoiceNumber
         ]);
     }
-
+    
     $clients = Client::all();
     $bankAccounts = BankAccount::all();
     $companyAddresses = CompanyAddress::all();
-
+    
     return view('invoices.creation-modal', compact(
         'clients', 
         'invoice', 
@@ -206,7 +493,8 @@ class InvoicesController extends Controller
         'companyAddresses',
         'invoiceTasks',
         'task_id',
-        'task' // Also pass the task object in case you need it in the view
+        'task',
+        'tempInvoiceNumber' // Pass the generated invoice number to the view
     ));
 }
     /**
@@ -288,19 +576,33 @@ public function show($id)
     }
     
     
-    public function updateExpenses(Request $request, $id)
+public function updateExpenses(Request $request, $id)
 {
     try {
         $invoice = Invoice::findOrFail($id);
+
         $oldExpenses = $invoice->expenses;
         $newExpenses = $request->expenses ?? 0;
-
+        
+        // Get amount directly from the invoice
+        $grandTotal = $invoice->amount ?? 0;
+        \Log::info('Invoice amount: ' . $grandTotal);
+       
+        // Update expenses
         $invoice->expenses = $newExpenses;
+        
+        // Calculate new revenue (amount minus expenses)
+        $invoice->revenue = $grandTotal - $newExpenses;
+        
+        
+       
+        \Log::info('New Revenue calculated: ' . $invoice->revenue);
+        
         $invoice->save();
-
+        
         // ✅ Log the activity
         Activity::create([
-            'user_id' => auth()->id(), // Or session('id') if not using Laravel Auth
+            'user_id' => auth()->id(),
             'type' => 'Invoice',
             'action' => 'Update Expenses',
             'description' => 'Updated expenses for Invoice #' . $invoice->invoice_no,
@@ -308,14 +610,23 @@ public function show($id)
                 'invoice_id' => $invoice->id,
                 'old_expenses' => $oldExpenses,
                 'new_expenses' => $newExpenses,
+                'invoice_amount' => $grandTotal,
+                'updated_revenue' => $invoice->revenue,
             ],
         ]);
-
+        
         return response()->json([
             'success' => true,
-            'message' => 'Expenses updated successfully'
+            'message' => 'Expenses updated and invoice amount recalculated successfully',
+            'data' => [
+                'expenses' => $newExpenses,
+                'amount' => $grandTotal,
+                'revenue' => $invoice->revenue,
+            ]
         ]);
+        
     } catch (\Exception $e) {
+        \Log::error('Update expenses error: ' . $e->getMessage());
         return response()->json([
             'success' => false,
             'message' => 'Failed to update expenses',
@@ -370,13 +681,84 @@ public function show($id)
      * @param  int  $id
      * @return \Illuminate\Http\Response
      */
-    public function destroy($id)
-    {
-        $invoice = Invoice::findOrFail($id);
-        $invoice->delete();
+
+
+// Add this method to your existing InvoiceController
+
+public function bulkDelete(Request $request)
+{
+    try {
+        // Validate the request
+        $request->validate([
+            'invoice_ids' => 'required|array|min:1',
+            'invoice_ids.*' => 'required|integer|exists:invoices,id'
+        ]);
+
+        $invoiceIds = $request->input('invoice_ids');
         
-        return response()->json(['success' => true, 'message' => 'Invoice deleted successfully']);
+        // Check if user has permission to delete invoices
+        // Uncomment this if you want to check permissions
+        // if (!userHasPermission('delete_invoice')) {
+        //     return response()->json([
+        //         'success' => false,
+        //         'message' => 'You do not have permission to delete invoices.'
+        //     ], 403);
+        // }
+
+        // Get invoices to be deleted (for logging purposes if needed)
+        $invoices = Invoice::whereIn('id', $invoiceIds)->get();
+        
+        if ($invoices->isEmpty()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No invoices found to delete.'
+            ], 404);
+        }
+
+        // Delete the invoices
+        $deletedCount = Invoice::whereIn('id', $invoiceIds)->delete();
+
+        // Log the bulk deletion if you have logging enabled
+        // Log::info('Bulk invoice deletion', [
+        //     'user_id' => auth()->id(),
+        //     'deleted_count' => $deletedCount,
+        //     'invoice_ids' => $invoiceIds
+        // ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => $deletedCount . ' invoice(s) deleted successfully.',
+            'deleted_count' => $deletedCount
+        ]);
+
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Invalid data provided.',
+            'errors' => $e->errors()
+        ], 422);
+    } catch (\Exception $e) {
+        // Log the error
+        \Log::error('Bulk invoice deletion failed: ' . $e->getMessage(), [
+            'invoice_ids' => $request->input('invoice_ids'),
+            'user_id' => auth()->id() ?? 'unknown'
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'An error occurred while deleting invoices. Please try again.'
+        ], 500);
     }
+}
+
+// Keep your existing destroy method as is
+public function destroy($id)
+{
+    $invoice = Invoice::findOrFail($id);
+    $invoice->delete();
+    
+    return response()->json(['success' => true, 'message' => 'Invoice deleted successfully']);
+}
    public function filter(Request $request)
 {
     $status = $request->status;
@@ -401,16 +783,47 @@ public function show($id)
     ]);
 }
 
-    public function getDeletedInvoices(Request $request)
-    {
-        // Get soft-deleted invoices with related client
-        $deletedInvoices = Invoice::onlyTrashed()->with('client')->get();
-        
-        // Return the rendered view as part of the JSON response
+  public function getDeletedInvoices(Request $request)
+{
+    // Get the search query and page number
+    $search = $request->get('search', '');
+    $page = $request->get('page', 1);
+    
+    // Build the query for soft-deleted invoices
+    $query = Invoice::onlyTrashed()->with('client');
+    
+    // Apply search filter if provided
+    if (!empty($search)) {
+        $query->where(function($q) use ($search) {
+            $q->where('invoice_no', 'like', "%{$search}%")
+              ->orWhere('amount', 'like', "%{$search}%")
+              ->orWhere('status', 'like', "%{$search}%")
+              ->orWhere('currency', 'like', "%{$search}%")
+              ->orWhereHas('client', function($clientQuery) use ($search) {
+                  $clientQuery->where('client_name', 'like', "%{$search}%");
+              });
+        });
+    }
+    
+    // Apply pagination (10 items per page)
+    $deletedInvoices = $query->orderBy('created_at', 'desc')->paginate(10);
+    
+    // If it's an AJAX request, return JSON with HTML
+    if ($request->ajax()) {
         return response()->json([
-            'html' => view('invoices.deleted-table', ['deletedInvoices' => $deletedInvoices])->render()
+            'html' => view('invoices.deleted-table', [
+                'deletedInvoices' => $deletedInvoices,
+                'search' => $search
+            ])->render()
         ]);
     }
+    
+    // For non-AJAX requests, return the view directly
+    return view('invoices.deleted-table', [
+        'deletedInvoices' => $deletedInvoices,
+        'search' => $search
+    ]);
+}
     
     public function restore($id)
     {
@@ -460,287 +873,516 @@ public function show($id)
     }
     public function storeReceipt(Request $request)
 {
-    // Validate the request data
     Log::info('File upload check', [
         'hasFile' => $request->hasFile('receipt_media'),
         'allFiles' => $request->allFiles(),
         'fileCount' => $request->file('receipt_media') ? count($request->file('receipt_media')) : 0
     ]);
-    try {
-        // Define custom validation messages
-        $customMessages = [
-            'client_id.required' => 'The client ID is required.',
-            'client_id.exists' => 'The selected client does not exist.',
-            'invoice_no.required' => 'The invoice number is required.',
-            'date_issued.required' => 'The date issued is required.',
-            'date_issued.date' => 'The date issued must be a valid date.',
-            'currency.required' => 'The currency is required.',
-            'currency.max' => 'The currency must be at most 10 characters.',
-            'grand_total.required' => 'The grand total is required.',
-            'grand_total.numeric' => 'The grand total must be a valid number.',
-            'grand_total.min' => 'The grand total must be at least 0.',
-            'descriptions.required' => 'The descriptions are required.',
-            'descriptions.array' => 'The descriptions must be an array.',
-            'descriptions.*.required' => 'Each description is required.',
-            'descriptions.*.string' => 'Each description must be a string.',
-            'item_currencies.required' => 'The item currencies are required.',
-            'item_currencies.*.required' => 'Each item currency is required.',
-            'item_currencies.*.string' => 'Each item currency must be a string.',
-            'unit_prices.required' => 'The unit prices are required.',
-            'unit_prices.*.required' => 'Each unit price is required.',
-            'unit_prices.*.numeric' => 'Each unit price must be a number.',
-            'units.required' => 'The units are required.',
-            'units.*.required' => 'Each unit is required.',
-            'units.*.numeric' => 'Each unit must be a number.',
-            'rates.required' => 'The rates are required.',
-            'rates.*.required' => 'Each rate is required.',
-            'rates.*.numeric' => 'Each rate must be a number.',
-            'receipt_media.*' => 'Image is too large', // 2MB max
-        ];
-    
-        // Validate the request data - changed from invoice_id to invoice_number
-        $validated = $request->validate([
-            'client_id' => 'required|exists:client,id',
-            'invoice_no' => 'required|string|max:255',
-            'date_issued' => 'required|date',
-            'trip_reference' => 'nullable|string|max:255',
-            'operator' => 'nullable|string|max:255',
-            'aircraft_type' => 'nullable|string|max:255',
-            'aircraft_registry' => 'nullable|string|max:255',
-            'remarks' => 'nullable|string',
-            'payment_terms' => 'nullable|string',
-            'currency' => 'required|string|max:10',
-            'grand_total' => 'required|numeric|min:0',
-            'descriptions' => 'required|array',
-            'descriptions.*' => 'required|string',
-            'item_currencies' => 'required|array',
-            'item_currencies.*' => 'required|string|max:10',
-            'unit_prices' => 'required|array',
-            'unit_prices.*' => 'required|numeric|min:0',
-            'units' => 'required|array',
-            'units.*' => 'required|numeric|min:0',
-            'rates' => 'required|array',
-            'rates.*' => 'required|numeric|min:0',
-            'receipt_media.*' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048', // 2MB max
-            'media_descriptions' => 'nullable|array',
-            'media_descriptions.*' => 'nullable|string|max:255',
-            'existing_media' => 'nullable|array',
-            'existing_media.*' => 'nullable|integer|exists:receipt_media,id',
-            'existing_media_desc' => 'nullable|array',
-            'existing_media_desc.*' => 'nullable|string|max:255',
-            'bank_account_id' => 'required|exists:bank_accounts,id',
-                'task_id' => 'nullable|integer|exists:tasks,id', // Only validate if provided
-            'company_address_id' => 'required|exists:company_addresses,id'
-        ], $customMessages);
-    
 
+    try {
+        $validated = $this->validateReceiptRequest($request);
     } catch (ValidationException $e) {
         return response()->json([
             'success' => false,
             'message' => 'Validation failed',
-            'errors' => $e->errors(), // Return detailed field errors
+            'errors' => $e->errors(),
         ], 422);
     }
 
+    // Check authentication
+    if (!Auth::check()) {
+        Log::warning('User not authenticated for receipt operation');
+        return response()->json([
+            'success' => false,
+            'message' => 'User not authenticated',
+        ], 401);
+    }
 
-    // Start a database transaction
- DB::beginTransaction();
+    // Check if this is a draft invoice
+    $draftId = $request->get('draft_id');
+    
+    if ($draftId) {
+        // Handle draft invoice - store receipt data in session
+        return $this->storeReceiptForDraft($request, $draftId, $validated);
+    }
 
-try {
-    Log::info('Transaction started for receipt creation/update');
+    // Original flow for existing invoices
+    $invoice = $this->findExistingInvoice($request);
     
-    $isNewInvoice = false;
-    $isEditingInvoice = false;
-    
-    // DEBUG: Log what we're searching for
-    Log::info('Looking for invoice', [
+    if ($invoice) {
+        Log::info('Found existing invoice - proceeding with update', [
+            'invoice_id' => $invoice->id,
+            'invoice_no' => $invoice->invoice_no
+        ]);
+        return $this->updateInvoiceWithReceipt($request, $invoice, $validated);
+    } else {
+        Log::info('No existing invoice found - proceeding with create', [
+            'invoice_no' => $request->invoice_no,
+            'user_id' => Auth::id()
+        ]);
+        return $this->createInvoiceWithReceipt($request, $validated);
+    }
+}
+private function storeReceiptForDraft(Request $request, $draftId, $validated)
+{
+    try {
+        // Get existing draft
+        $draft = $this->getDraftInvoice($draftId);
+        
+        if (!$draft) {
+            throw new \Exception('Draft invoice not found');
+        }
+        
+        // Prepare receipt data for session storage
+        $receiptData = [
+            'client_id' => $request->client_id,
+            'trip_reference' => $request->trip_reference,
+            'operator' => $request->operator,
+            'aircraft_type' => $request->aircraft_type,
+            'aircraft_registry' => $request->aircraft_registry,
+            'remarks' => $request->remarks,
+            'payment_terms' => $request->payment_terms,
+            'currency' => $request->currency,
+            'grand_total' => $request->grand_total,
+            'bank_account_id' => $request->bank_account_id,
+            'items' => []
+        ];
+        
+        // Add receipt items
+        for ($i = 0; $i < count($request->descriptions); $i++) {
+            $receiptData['items'][] = [
+                'description' => $request->descriptions[$i],
+                'currency' => $request->item_currencies[$i],
+                'unit_price' => $request->unit_prices[$i],
+                'quantity' => $request->units[$i],
+                'rate' => $request->rates[$i],
+            ];
+        }
+        
+        // Update draft with receipt data
+        $draft['receipt'] = $receiptData;
+        $this->updateDraftInvoice($draftId, $draft);
+        
+        return response()->json([
+            'success' => true,
+            'message' => 'Receipt data saved to draft',
+            'is_draft' => true
+        ]);
+        
+    } catch (\Exception $e) {
+        Log::error('Error storing receipt for draft', [
+            'draft_id' => $draftId,
+            'error' => $e->getMessage()
+        ]);
+        
+        return response()->json([
+            'success' => false,
+            'message' => 'Error saving receipt data: ' . $e->getMessage()
+        ], 500);
+    }
+}
+/**
+ * Validate the receipt request data
+ */
+private function validateReceiptRequest(Request $request)
+{
+    $customMessages = [
+        'client_id.required' => 'The client ID is required.',
+        'client_id.exists' => 'The selected client does not exist.',
+        'invoice_no.required' => 'The invoice number is required.',
+        'date_issued.required' => 'The date issued is required.',
+        'date_issued.date' => 'The date issued must be a valid date.',
+        'currency.required' => 'The currency is required.',
+        'currency.max' => 'The currency must be at most 10 characters.',
+        'grand_total.required' => 'The grand total is required.',
+        'grand_total.numeric' => 'The grand total must be a valid number.',
+        'grand_total.min' => 'The grand total must be at least 0.',
+        'descriptions.required' => 'The descriptions are required.',
+        'descriptions.array' => 'The descriptions must be an array.',
+        'descriptions.*.required' => 'Each description is required.',
+        'descriptions.*.string' => 'Each description must be a string.',
+        'item_currencies.required' => 'The item currencies are required.',
+        'item_currencies.*.required' => 'Each item currency is required.',
+        'item_currencies.*.string' => 'Each item currency must be a string.',
+        'unit_prices.required' => 'The unit prices are required.',
+        'unit_prices.*.required' => 'Each unit price is required.',
+        'unit_prices.*.numeric' => 'Each unit price must be a number.',
+        'units.required' => 'The units are required.',
+        'units.*.required' => 'Each unit is required.',
+        'units.*.numeric' => 'Each unit must be a number.',
+        'rates.required' => 'The rates are required.',
+        'rates.*.required' => 'Each rate is required.',
+        'rates.*.numeric' => 'Each rate must be a number.',
+        'receipt_media.*' => 'Image is too large',
+    ];
+
+    return $request->validate([
+        'client_id' => 'required|exists:client,id',
+        'invoice_no' => 'required|string|max:255',
+        'date_issued' => 'required|date',
+        'trip_reference' => 'nullable|string|max:255',
+        'operator' => 'nullable|string|max:255',
+        'aircraft_type' => 'nullable|string|max:255',
+        'aircraft_registry' => 'nullable|string|max:255',
+        'remarks' => 'nullable|string',
+        'payment_terms' => 'nullable|string',
+        'currency' => 'required|string|max:10',
+        'grand_total' => 'required|numeric|min:0',
+        'descriptions' => 'required|array',
+        'descriptions.*' => 'required|string',
+        'item_currencies' => 'required|array',
+        'item_currencies.*' => 'required|string|max:10',
+        'unit_prices' => 'required|array',
+        'unit_prices.*' => 'required|numeric|min:0',
+        'units' => 'required|array',
+        'units.*' => 'required|numeric|min:0',
+        'rates' => 'required|array',
+        'rates.*' => 'required|numeric|min:0',
+        'receipt_media.*' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
+        'media_descriptions' => 'nullable|array',
+        'media_descriptions.*' => 'nullable|string|max:255',
+        'existing_media' => 'nullable|array',
+        'existing_media.*' => 'nullable|integer|exists:receipt_media,id',
+        'existing_media_desc' => 'nullable|array',
+        'existing_media_desc.*' => 'nullable|string|max:255',
+        'bank_account_id' => 'required|exists:bank_accounts,id',
+        'task_id' => 'nullable|integer|exists:tasks,id',
+        'company_address_id' => 'required|exists:company_addresses,id'
+    ], $customMessages);
+}
+
+/**
+ * Find existing invoice based on request data
+ */
+private function findExistingInvoice(Request $request)
+{
+    Log::info('Looking for existing invoice', [
         'invoice_no' => $request->invoice_no,
-        'type' => gettype($request->invoice_no)
+        'user_id' => Auth::id()
     ]);
-    
-    // Check if invoice exists, if not create it
-    // FIX: Changed from 'id' to 'invoice_number' - adjust this field name based on your actual database schema
-    $invoice = Invoice::where('invoice_no', $request->invoice_no)->first();
-    
-    // Alternative options (uncomment the one that matches your schema):
-    // $invoice = Invoice::find($request->invoice_no); // if invoice_no is the database ID
-    // $invoice = Invoice::where('id', $request->invoice_no)->first(); // if invoice_no is the database ID
-    
-    // DEBUG: Log the result
+
+    $invoice = null;
+
+    // First, try to find by invoice_no if provided
+    if (!empty($request->invoice_no)) {
+        $invoice = Invoice::where('invoice_no', $request->invoice_no)
+                         ->where('user_id', Auth::id())
+                         ->first();
+    }
+
+    // If still not found and we have an invoice ID, try by ID
+    if (!$invoice && $request->filled('invoice_id')) {
+        $invoice = Invoice::where('id', $request->invoice_id)
+                         ->where('user_id', Auth::id())
+                         ->first();
+    }
+
     Log::info('Invoice search result', [
         'found' => $invoice ? 'yes' : 'no',
         'invoice_id' => $invoice ? $invoice->id : null,
-        'invoice_no' => $invoice ? ($invoice->invoice_no ?? 'N/A') : null
+        'invoice_no' => $invoice ? $invoice->invoice_no : null,
+        'existing_user_id' => $invoice ? $invoice->user_id : null,
+        'current_user_id' => Auth::id()
     ]);
-    
-    if (!$invoice) {
-        $isNewInvoice = true;
-        
-        // Create new invoice record
-        $invoice = new Invoice();
-        $invoice->invoice_no = $request->invoice_no; // Make sure to set the invoice number
-        $invoice->client_id = $request->client_id;
-        $invoice->company_address_id = $request->company_address_id;
-        $invoice->date_issued = $request->date_issued;
-        $invoice->currency = $request->currency;
-        $invoice->amount = $request->grand_total;
-        $invoice->expenses = 0; // Default to 0 for new invoices
-        $invoice->special_mention = $request->input('special_mention');
-        $invoice->user_id = Auth::id(); // ← This is the key part
-        $invoice->save();
-        
-        if (!Auth::check()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'User not authenticated',
-            ]);
-        }
 
-        Log::info('Created new invoice', [
+    return $invoice;
+}
+
+/**
+ * Create new invoice with receipt
+ */
+private function createInvoiceWithReceipt(Request $request, array $validated)
+{
+    DB::beginTransaction();
+
+    try {
+        Log::info('Creating new invoice and receipt');
+
+        // Create new invoice
+        $invoice = $this->createNewInvoice($request);
+        
+        // Handle task linking for new invoice
+        $this->handleTaskLinking($request, $invoice, true);
+        
+        // Create receipt and process all related data
+        $receipt = $this->createReceiptWithItems($request, $invoice);
+        
+        // Process currency conversion and update invoice
+        $conversionResult = $this->processCurrencyConversion($request, $invoice, $receipt);
+        
+        // Handle media files
+        $mediaResult = $this->handleMediaFiles($request, $receipt);
+        
+        DB::commit();
+        
+        Log::info("Transaction committed successfully - new invoice and receipt created");
+        
+        return $this->buildSuccessResponse($invoice, $receipt, $conversionResult, $mediaResult, true, false, $request);
+        
+    } catch (\Exception $e) {
+        return $this->handleTransactionError($e, $request, 'create');
+    }
+}
+
+/**
+ * Update existing invoice with new receipt
+ */
+private function updateInvoiceWithReceipt(Request $request, Invoice $invoice, array $validated)
+{
+    DB::beginTransaction();
+
+    try {
+        Log::info('Updating existing invoice with new receipt', [
             'invoice_id' => $invoice->id,
-            'invoice_no' => $invoice->invoice_no,
-            'client_id' => $invoice->client_id
+            'invoice_no' => $invoice->invoice_no
         ]);
-        
-        // Log activity for new invoice creation
-        Activity::create([
-            'user_id' => Auth::id(),
-            'type' => 'invoice',
-            'action' => 'created',
-            'description' => "Created new invoice #{$invoice->id} for client ID {$request->client_id}",
-            'metadata' => [
-                'invoice_id' => $invoice->id,
-                'invoice_no' => $invoice->invoice_no,
-                'client_id' => $request->client_id,
-                'amount' => $request->grand_total,
-                'currency' => $request->currency,
-                'date_issued' => $request->date_issued,
-                'company_address_id' => $request->company_address_id,
-                'special_mention' => $request->input('special_mention'),
-            ]
-        ]);
-        
-        // NEW: Create task-invoice relationship if task_id is provided
-        if ($request->filled('task_id')) {
-            $task = Task::find($request->task_id);
-            
-            if ($task) {
-                TaskInvoice::create([
-                    'task_id' => $request->task_id,
-                    'invoice_id' => $invoice->id,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-                
-                Log::info('Created task-invoice relationship', [
-                    'task_id' => $request->task_id,
-                    'invoice_id' => $invoice->id
-                ]);
-                
-                // Log activity for task linking
-                Activity::create([
-                    'user_id' => Auth::id(),
-                    'type' => 'invoice',
-                    'action' => 'task_linked',
-                    'description' => "Linked invoice #{$invoice->id} to task #{$request->task_id}",
-                    'metadata' => [
-                        'invoice_id' => $invoice->id,
-                        'task_id' => $request->task_id,
-                    ]
-                ]);
-            } else {
-                Log::warning('Task not found for linking', ['task_id' => $request->task_id]);
-            }
-        }
-        
-    } else {
-        $isEditingInvoice = true;
-        
-        Log::info('Found existing invoice for update', [
-            'invoice_id' => $invoice->id,
-            'invoice_no' => $invoice->invoice_no?? 'N/A'
-        ]);
-        
+
         // Store original values for activity logging
-        $originalValues = [
-            'client_id' => $invoice->client_id,
-            'amount' => $invoice->amount,
-            'currency' => $invoice->currency,
-            'special_mention' => $invoice->special_mention,
-        ];
+        $originalValues = $this->captureOriginalInvoiceValues($invoice);
         
-        // If invoice exists, find all receipt IDs associated with this invoice
-        $receiptIds = Receipt::where('invoice_id', $invoice->id)->pluck('id');
+        // Deactivate existing receipt items
+        $this->deactivateExistingReceiptItems($invoice);
         
-        // Mark all items for these receipts as inactive
-        if (count($receiptIds) > 0) {
-            ReceiptItem::whereIn('receipt_id', $receiptIds)
-                ->update(['active_flag' => false]);
-            
-            Log::info('Marked previous receipt items as inactive', ['invoice_id' => $invoice->id]);
-        }
+        // Update invoice with new data
+        $this->updateExistingInvoice($request, $invoice);
         
-        // NEW: Handle task linking for existing invoices
-        if ($request->filled('task_id')) {
-            $task = Task::find($request->task_id);
-            
-            if ($task) {
-                // Check if relationship already exists
-                $existingRelation = TaskInvoice::where('task_id', $request->task_id)
-                    ->where('invoice_id', $invoice->id)
-                    ->first();
-                
-                if (!$existingRelation) {
-                    TaskInvoice::create([
-                        'task_id' => $request->task_id,
-                        'invoice_id' => $invoice->id,
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
-                    
-                    Log::info('Created task-invoice relationship for existing invoice', [
-                        'task_id' => $request->task_id,
-                        'invoice_id' => $invoice->id
-                    ]);
-                    
-                    // Log activity for task linking to existing invoice
-                    Activity::create([
-                        'user_id' => Auth::id(),
-                        'type' => 'invoice',
-                        'action' => 'task_linked',
-                        'description' => "Linked existing invoice #{$invoice->id} to task #{$request->task_id}",
-                        'metadata' => [
-                            'invoice_id' => $invoice->id,
-                            'task_id' => $request->task_id,
-                        ]
-                    ]);
-                } else {
-                    Log::info('Task-invoice relationship already exists', [
-                        'task_id' => $request->task_id,
-                        'invoice_id' => $invoice->id
-                    ]);
-                }
-            }
-        }
+        // Handle task linking for existing invoice
+        $this->handleTaskLinking($request, $invoice, false);
+        
+        // Create new receipt with items
+        $receipt = $this->createReceiptWithItems($request, $invoice);
+        
+        // Process currency conversion and update invoice
+        $conversionResult = $this->processCurrencyConversion($request, $invoice, $receipt);
+        
+        // Handle media files
+        $mediaResult = $this->handleMediaFiles($request, $receipt);
+        
+        // Log detailed changes
+        $this->logInvoiceChanges($originalValues, $invoice, $receipt);
+        
+        DB::commit();
+        
+        Log::info("Transaction committed successfully - invoice updated with new receipt");
+        
+        return $this->buildSuccessResponse($invoice, $receipt, $conversionResult, $mediaResult, false, true, $request);
+        
+    } catch (\Exception $e) {
+        return $this->handleTransactionError($e, $request, 'update');
+    }
+}
+
+/**
+ * Create a new invoice record
+ */
+private function createNewInvoice(Request $request)
+{
+    $invoice = new Invoice();
+    
+    if (!empty($request->invoice_no)) {
+        $invoice->invoice_no = $request->invoice_no;
     }
     
-    // Get currency converter service
-    $currencyService = app(CurrencyConversionService::class);
+    $invoice->client_id = $request->client_id;
+    $invoice->company_address_id = $request->company_address_id;
+    $invoice->date_issued = $request->date_issued;
+    $invoice->currency = $request->currency;
     
-    // Convert grand total to USD for expense tracking
-    $currency = $request->currency;
-    $grandTotal = $request->grand_total;
-    
-    // Get the bank account from the request
-    $bankAccount = DB::table('bank_accounts')->where('id', $request->bank_account_id)->first();
+    // Enhanced VAT support
+    $invoice->subtotal = $request->subtotal ?? $request->grand_total;
+    $invoice->vat_amount = $request->vat_amount ?? 0;
+    $invoice->include_vat = $request->include_vat ?? false;
+    $invoice->amount = $request->grand_total;
+    $invoice->status = 'billed';
+    $invoice->expenses = 0;
+    $invoice->special_mention = $request->input('special_mention');
+    $invoice->user_id = Auth::id();
+    $invoice->save();
 
+    Log::info('Created new invoice', [
+        'invoice_id' => $invoice->id,
+        'invoice_no' => $invoice->invoice_no,
+        'client_id' => $invoice->client_id,
+        'user_id' => $invoice->user_id,
+        'include_vat' => $invoice->include_vat,
+        'vat_amount' => $invoice->vat_amount
+    ]);
+
+    // Enhanced activity log
+    Activity::create([
+        'user_id' => Auth::id(),
+        'type' => 'invoice',
+        'action' => 'created',
+        'description' => "Created new invoice #{$invoice->id} for client ID {$request->client_id}",
+        'metadata' => [
+            'invoice_id' => $invoice->id,
+            'invoice_no' => $invoice->invoice_no,
+            'client_id' => $request->client_id,
+            'subtotal' => $invoice->subtotal,
+            'vat_amount' => $invoice->vat_amount,
+            'include_vat' => $invoice->include_vat,
+            'amount' => $request->grand_total,
+            'currency' => $request->currency,
+            'date_issued' => $request->date_issued,
+            'company_address_id' => $request->company_address_id,
+            'special_mention' => $request->input('special_mention'),
+        ]
+    ]);
+
+    return $invoice;
+}
+/**
+ * Update existing invoice with new data
+ */
+private function updateExistingInvoice(Request $request, Invoice $invoice)
+{
+    if (!empty($request->invoice_no)) {
+        $invoice->invoice_no = $request->invoice_no;
+    }
+    
+    $invoice->client_id = $request->client_id;
+    $invoice->company_address_id = $request->company_address_id;
+    $invoice->date_issued = $request->date_issued;
+    $invoice->currency = $request->currency;
+    
+    // Add VAT support for updates
+    $invoice->subtotal = $request->subtotal ?? $request->grand_total;
+    $invoice->vat_amount = $request->vat_amount ?? 0;
+    $invoice->include_vat = $request->include_vat ?? false;
+    $invoice->amount = $request->grand_total;
+    
+    $invoice->special_mention = $request->input('special_mention');
+    $invoice->save();
+
+    Log::info('Updated existing invoice', [
+        'invoice_id' => $invoice->id,
+        'invoice_no' => $invoice->invoice_no,
+        'include_vat' => $invoice->include_vat,
+        'vat_amount' => $invoice->vat_amount
+    ]);
+
+    // Log activity for update
+    Activity::create([
+        'user_id' => Auth::id(),
+        'type' => 'invoice',
+        'action' => 'updated',
+        'description' => "Updated invoice #{$invoice->id}",
+        'metadata' => [
+            'invoice_id' => $invoice->id,
+            'invoice_no' => $invoice->invoice_no,
+            'client_id' => $request->client_id,
+            'subtotal' => $invoice->subtotal,
+            'vat_amount' => $invoice->vat_amount,
+            'include_vat' => $invoice->include_vat,
+            'amount' => $request->grand_total,
+            'currency' => $request->currency,
+            'date_issued' => $request->date_issued,
+        ]
+    ]);
+}
+
+/**
+ * Capture original invoice values for change tracking
+ */
+private function captureOriginalInvoiceValues(Invoice $invoice)
+{
+    return [
+        'invoice_no' => $invoice->invoice_no,
+        'client_id' => $invoice->client_id,
+        'amount' => $invoice->amount,
+        'currency' => $invoice->currency,
+        'date_issued' => $invoice->date_issued,
+        'company_address_id' => $invoice->company_address_id,
+        'special_mention' => $invoice->special_mention,
+    ];
+}
+
+/**
+ * Deactivate existing receipt items for the invoice
+ */
+private function deactivateExistingReceiptItems(Invoice $invoice)
+{
+    $receiptIds = Receipt::where('invoice_id', $invoice->id)->pluck('id');
+    
+    if (count($receiptIds) > 0) {
+        ReceiptItem::whereIn('receipt_id', $receiptIds)
+            ->update(['active_flag' => false]);
+        
+        Log::info('Marked previous receipt items as inactive', ['invoice_id' => $invoice->id]);
+    }
+}
+
+/**
+ * Handle task-invoice relationship
+ */
+private function handleTaskLinking(Request $request, Invoice $invoice, bool $isNewInvoice)
+{
+    if (!$request->filled('task_id')) {
+        return;
+    }
+
+    $task = Task::find($request->task_id);
+    
+    if (!$task) {
+        Log::warning('Task not found for linking', ['task_id' => $request->task_id]);
+        return;
+    }
+
+    // Check if relationship already exists
+    $existingRelation = TaskInvoice::where('task_id', $request->task_id)
+                                 ->where('invoice_id', $invoice->id)
+                                 ->first();
+    
+    if ($existingRelation) {
+        Log::info('Task-invoice relationship already exists', [
+            'task_id' => $request->task_id,
+            'invoice_id' => $invoice->id
+        ]);
+        return;
+    }
+
+    TaskInvoice::create([
+        'task_id' => $request->task_id,
+        'invoice_id' => $invoice->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    
+    Log::info('Created task-invoice relationship', [
+        'task_id' => $request->task_id,
+        'invoice_id' => $invoice->id,
+        'is_new_invoice' => $isNewInvoice
+    ]);
+    
+    // Log activity
+    Activity::create([
+        'user_id' => Auth::id(),
+        'type' => 'invoice',
+        'action' => 'task_linked',
+        'description' => "Linked invoice #{$invoice->id} to task #{$request->task_id}",
+        'metadata' => [
+            'invoice_id' => $invoice->id,
+            'task_id' => $request->task_id,
+            'is_new_invoice' => $isNewInvoice
+        ]
+    ]);
+}
+
+/**
+ * Create receipt with items
+ */
+private function createReceiptWithItems(Request $request, Invoice $invoice)
+{
+    // Get bank account
+    $bankAccount = DB::table('bank_accounts')->where('id', $request->bank_account_id)->first();
+    
     if (!$bankAccount) {
         throw new \Exception("Invalid bank account ID: {$request->bank_account_id}");
     }
 
-    // Create new receipt
+    // Create receipt
     $receipt = new Receipt();
-    $receipt->invoice_id = $invoice->id; // Use the invoice ID (either existing or newly created)
+    $receipt->invoice_id = $invoice->id;
     $receipt->client_id = $request->client_id;
     $receipt->trip_reference = $request->trip_reference;
     $receipt->operator = $request->operator;
@@ -748,14 +1390,20 @@ try {
     $receipt->aircraft_registry = $request->aircraft_registry;
     $receipt->remarks = $request->remarks;
     $receipt->payment_terms = $request->payment_terms;
-    $receipt->currency = $currency;
-    $receipt->grand_total = $grandTotal;
+    $receipt->currency = $request->currency;
+    
+    // Add VAT support
+    $receipt->subtotal = $request->subtotal ?? $request->grand_total;
+    $receipt->vat_amount = $request->vat_amount ?? 0;
+    $receipt->include_vat = $request->include_vat ?? false;
+    $receipt->grand_total = $request->grand_total;
+    
     $receipt->bank_account_id = $bankAccount->id;
     $receipt->save();
 
     Log::info('Created new receipt', ['receipt_id' => $receipt->id]);
-    
-    // Log activity for receipt creation
+
+    // Enhanced activity log with VAT info
     Activity::create([
         'user_id' => Auth::id(),
         'type' => 'receipt',
@@ -769,20 +1417,83 @@ try {
             'operator' => $request->operator,
             'aircraft_type' => $request->aircraft_type,
             'aircraft_registry' => $request->aircraft_registry,
-            'grand_total' => $grandTotal,
-            'currency' => $currency,
+            'subtotal' => $receipt->subtotal,
+            'vat_amount' => $receipt->vat_amount,
+            'include_vat' => $receipt->include_vat,
+            'grand_total' => $request->grand_total,
+            'currency' => $request->currency,
             'bank_account_id' => $bankAccount->id,
         ]
     ]);
+
+    // Create receipt items
+    $this->createReceiptItems($request, $receipt);
+
+    return $receipt;
+}
+
+/**
+ * Create receipt items
+ */
+private function createReceiptItems(Request $request, Receipt $receipt)
+{
+    $receiptItemsData = [];
     
-    // Calculate the total USD equivalent for expense tracking
-    $totalUsdEquivalent = 0;
+    for ($i = 0; $i < count($request->descriptions); $i++) {
+        $item = new ReceiptItem();
+        $item->receipt_id = $receipt->id;
+        $item->description = $request->descriptions[$i];
+        $item->currency = $request->item_currencies[$i];
+        $item->unit_price = $request->unit_prices[$i];
+        $item->quantity = $request->units[$i];
+        $item->rate = $request->rates[$i];
+        $item->active_flag = true;
+        $item->save();
+        
+        $receiptItemsData[] = [
+            'description' => $item->description,
+            'currency' => $item->currency,
+            'unit_price' => $item->unit_price,
+            'quantity' => $item->quantity,
+            'rate' => $item->rate,
+        ];
+        
+        Log::info('Saved receipt item', [
+            'index' => $i, 
+            'description' => $item->description,
+            'price' => $item->unit_price,
+            'currency' => $item->currency
+        ]);
+    }
+    
+    // Log activity for receipt items
+    Activity::create([
+        'user_id' => Auth::id(),
+        'type' => 'receipt',
+        'action' => 'items_created',
+        'description' => "Added " . count($receiptItemsData) . " items to receipt #{$receipt->id}",
+        'metadata' => [
+            'receipt_id' => $receipt->id,
+            'items_count' => count($receiptItemsData),
+            'items' => $receiptItemsData,
+        ]
+    ]);
+}
+
+/**
+ * Process currency conversion and update invoice
+ */
+private function processCurrencyConversion(Request $request, Invoice $invoice, Receipt $receipt)
+{
+    $currencyService = app(CurrencyConversionService::class);
+    $currency = $request->currency;
+    $grandTotal = $request->grand_total;
     
     // Convert grand total to USD
     $grandTotalConversionResult = $currencyService->convert($grandTotal, $currency, 'USD');
     $totalUsdEquivalent = $grandTotalConversionResult['converted_amount'];
     
-    // Store the currency conversion record
+    // Store currency conversion record
     $receipt->currencyConversions()->create([
         'from_currency' => $currency,
         'original_amount' => $grandTotal,
@@ -792,355 +1503,238 @@ try {
         'converted_at' => now(),
     ]);
     
-    Log::info('Currency conversion for grand total', [
+    Log::info('Currency conversion completed', [
         'from_currency' => $currency,
         'amount' => $grandTotal,
         'usd_equivalent' => $totalUsdEquivalent,
         'exchange_rate' => $grandTotalConversionResult['exchange_rate'],
     ]);
 
-    // Save receipt items
-    $receiptItemsData = [];
-    for ($i = 0; $i < count($request->descriptions); $i++) {
-        $itemCurrency = $request->item_currencies[$i];
-        $unitPrice = $request->unit_prices[$i];
-        $quantity = $request->units[$i];
-        $rate = $request->rates[$i];
-        
-        $item = new ReceiptItem();
-        $item->receipt_id = $receipt->id;
-        $item->description = $request->descriptions[$i];
-        $item->currency = $itemCurrency;
-        $item->unit_price = $unitPrice;
-        $item->quantity = $quantity;
-        $item->rate = $rate;
-        $item->active_flag = true;  // Set new items as active
-        
-        $item->save();
-        
-        // Collect item data for activity logging
-        $receiptItemsData[] = [
-            'description' => $item->description,
-            'currency' => $itemCurrency,
-            'unit_price' => $unitPrice,
-            'quantity' => $quantity,
-            'rate' => $rate,
-        ];
-        
-        Log::info('Saved receipt item', [
-            'index' => $i, 
-            'description' => $item->description,
-            'price' => $unitPrice,
-            'currency' => $itemCurrency
-        ]);
-    }
+    // Update invoice with USD calculations
+    $grandTotalInUsd = ($currency !== 'USD') ? $totalUsdEquivalent : $grandTotal;
+    $revenue = $grandTotalInUsd - $invoice->expenses;
     
-    // Log activity for receipt items creation
-    Activity::create([
-        'user_id' => Auth::id(),
-        'type' => 'receipt',
-        'action' => 'items_created',
-        'description' => "Added " . count($receiptItemsData) . " items to receipt #{$receipt->id}",
-        'metadata' => [
-            'receipt_id' => $receipt->id,
-            'invoice_id' => $invoice->id,
-            'items_count' => count($receiptItemsData),
-            'items' => $receiptItemsData,
-        ]
+    $invoice->revenue = $revenue;
+    $invoice->save();
+    
+    Log::info('Invoice updated with revenue calculation', [
+        'invoice_id' => $invoice->id,
+        'revenue_usd' => $revenue,
+        'expenses_usd' => $invoice->expenses,
+        'total_usd' => $grandTotalInUsd
     ]);
-    
-  // Handle receipt media files
-if ($request->has('existing_media') && is_array($request->existing_media)) {
-    foreach ($request->existing_media as $mediaId) {
-        // Find the media record
-        $existingMedia = ReceiptMedia::find($mediaId);
+
+    return [
+        'total_usd_equivalent' => $totalUsdEquivalent,
+        'exchange_rate' => $grandTotalConversionResult['exchange_rate']
+    ];
+}
+
+/**
+ * Handle media files (both existing and new)
+ */
+private function handleMediaFiles(Request $request, Receipt $receipt)
+{
+    $result = [
+        'existing_updated' => 0,
+        'new_uploaded' => 0,
+        'new_files' => []
+    ];
+
+    // Handle existing media updates
+    if ($request->has('existing_media') && is_array($request->existing_media)) {
+        foreach ($request->existing_media as $mediaId) {
+            $existingMedia = ReceiptMedia::find($mediaId);
+            
+            if ($existingMedia && $request->has('existing_media_desc') && 
+                isset($request->existing_media_desc[$mediaId])) {
+                
+                $oldDescription = $existingMedia->description;
+                $existingMedia->description = $request->existing_media_desc[$mediaId];
+                $existingMedia->save();
+                
+                $result['existing_updated']++;
+                
+                Log::info('Updated existing media description', [
+                    'media_id' => $mediaId,
+                    'old_description' => $oldDescription,
+                    'new_description' => $request->existing_media_desc[$mediaId]
+                ]);
+                
+                // Log activity
+                Activity::create([
+                    'user_id' => Auth::id(),
+                    'type' => 'receipt',
+                    'action' => 'media_updated',
+                    'description' => "Updated description for receipt media #{$mediaId}",
+                    'metadata' => [
+                        'receipt_id' => $receipt->id,
+                        'media_id' => $mediaId,
+                        'old_description' => $oldDescription,
+                        'new_description' => $request->existing_media_desc[$mediaId],
+                    ]
+                ]);
+            }
+        }
+    }
+
+    // Handle new media uploads
+    if ($request->hasFile('receipt_media')) {
+        $uploadBatchId = uniqid('batch_', true);
         
-        if ($existingMedia && $request->has('existing_media_desc') && 
-            isset($request->existing_media_desc[$mediaId])) {
-            
-            $oldDescription = $existingMedia->description;
-            
-            // Update the description
-            $existingMedia->description = $request->existing_media_desc[$mediaId];
-            $existingMedia->save();
-            
-            Log::info('Updated existing media description', [
-                'media_id' => $mediaId,
-                'description' => $request->existing_media_desc[$mediaId]
-            ]);
-            
-            // Log activity for media description update
+        Log::info('Starting media upload batch', [
+            'receipt_id' => $receipt->id,
+            'batch_id' => $uploadBatchId,
+            'file_count' => count($request->file('receipt_media'))
+        ]);
+        
+        foreach ($request->file('receipt_media') as $index => $file) {
+            try {
+                $mediaData = $this->processNewMediaFile($file, $index, $request, $receipt, $uploadBatchId);
+                if ($mediaData) {
+                    $result['new_files'][] = $mediaData;
+                    $result['new_uploaded']++;
+                }
+            } catch (\Exception $e) {
+                Log::error('Failed to process media file', [
+                    'receipt_id' => $receipt->id,
+                    'index' => $index,
+                    'error' => $e->getMessage(),
+                    'batch_id' => $uploadBatchId
+                ]);
+            }
+        }
+        
+        // Log activity for new uploads
+        if ($result['new_uploaded'] > 0) {
             Activity::create([
                 'user_id' => Auth::id(),
                 'type' => 'receipt',
-                'action' => 'media_updated',
-                'description' => "Updated description for receipt media #{$mediaId}",
+                'action' => 'media_uploaded',
+                'description' => "Uploaded {$result['new_uploaded']} media file(s) for receipt #{$receipt->id}",
                 'metadata' => [
                     'receipt_id' => $receipt->id,
-                    'media_id' => $mediaId,
-                    'old_description' => $oldDescription,
-                    'new_description' => $request->existing_media_desc[$mediaId],
+                    'files_count' => $result['new_uploaded'],
+                    'files' => $result['new_files'],
+                    'upload_batch_id' => $uploadBatchId
                 ]
             ]);
         }
     }
+
+    return $result;
 }
-// Handle new receipt media files
-$newMediaFiles = [];
-if ($request->hasFile('receipt_media')) {
-    // Generate a unique batch ID for this upload session
-    $uploadBatchId = uniqid('batch_', true);
+
+/**
+ * Process a single new media file
+ */
+private function processNewMediaFile($file, $index, Request $request, Receipt $receipt, $uploadBatchId)
+{
+    // Generate unique filename
+    $extension = $file->getClientOriginalExtension();
+    $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+    $filename = $originalName . '_' . uniqid() . '_' . microtime(true) . '.' . $extension;
     
-    Log::info('Starting media upload batch', [
-        'receipt_id' => $receipt->id,
-        'batch_id' => $uploadBatchId,
-        'file_count' => count($request->file('receipt_media'))
+    // Store the file
+    $path = $file->storeAs('receipt_media', $filename, 'public');
+    
+    // Check for duplicates
+    if ($this->isDuplicateMedia($receipt, $path, $originalName)) {
+        Log::warning('Duplicate media detected, skipping', [
+            'receipt_id' => $receipt->id,
+            'original_name' => $originalName,
+            'batch_id' => $uploadBatchId
+        ]);
+        return null;
+    }
+    
+    // Create media record
+    $media = new ReceiptMedia();
+    $media->receipt_media = $path;
+    $media->receipt_id = $receipt->id;
+    
+    if ($request->has('media_descriptions') && isset($request->media_descriptions[$index])) {
+        $media->description = $request->media_descriptions[$index];
+    }
+    
+    $media->save();
+    
+    Log::info('Saved new receipt media', [
+        'media_id' => $media->id,
+        'filename' => $filename,
+        'path' => $path,
+        'batch_id' => $uploadBatchId
     ]);
     
-    // Process new media files
-    foreach ($request->file('receipt_media') as $index => $file) {
-        // Generate unique filename using microtime and random string
-        $extension = $file->getClientOriginalExtension();
-        $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-        $filename = $originalName . '_' . uniqid() . '_' . microtime(true) . '.' . $extension;
+    return [
+        'filename' => $filename,
+        'path' => $path,
+        'description' => $media->description ?? null,
+        'media_id' => $media->id,
+    ];
+}
+
+/**
+ * Check if media file is duplicate
+ */
+private function isDuplicateMedia(Receipt $receipt, $path, $originalName)
+{
+    // Check exact path
+    $existingByPath = ReceiptMedia::where('receipt_id', $receipt->id)
+        ->where('receipt_media', $path)
+        ->exists();
         
-        // Store the file
-        $path = $file->storeAs('receipt_media', $filename, 'public');
+    if ($existingByPath) {
+        return true;
+    }
+    
+    // Check recent similar names
+    $recentDuplicate = ReceiptMedia::where('receipt_id', $receipt->id)
+        ->where('receipt_media', 'like', '%' . $originalName . '%')
+        ->where('created_at', '>', now()->subMinutes(5))
+        ->exists();
         
-        // Multi-level duplicate checking
-        // 1. Check if this exact path already exists for this receipt
-        $existingMedia = ReceiptMedia::where('receipt_id', $receipt->id)
-            ->where('receipt_media', $path)
-            ->first();
-            
-        if ($existingMedia) {
-            Log::warning('Duplicate media file detected by path, skipping', [
-                'receipt_id' => $receipt->id,
-                'path' => $path,
-                'existing_id' => $existingMedia->id,
-                'batch_id' => $uploadBatchId
-            ]);
-            continue; // Skip this file
-        }
-        
-        // 2. Check if a file with the same original name was just uploaded in this batch
-        $alreadyInBatch = false;
-        foreach ($newMediaFiles as $existingFile) {
-            if (strpos($existingFile['path'], $originalName) !== false) {
-                $alreadyInBatch = true;
-                break;
-            }
-        }
-        
-        if ($alreadyInBatch) {
-            Log::warning('File with same name already processed in this batch, skipping', [
-                'receipt_id' => $receipt->id,
-                'original_name' => $originalName,
-                'batch_id' => $uploadBatchId
-            ]);
-            continue;
-        }
-        
-        // 3. Check if file with similar name exists in database (recent uploads)
-        $recentDuplicate = ReceiptMedia::where('receipt_id', $receipt->id)
-            ->where('receipt_media', 'like', '%' . $originalName . '%')
-            ->where('created_at', '>', now()->subMinutes(5)) // Only check last 5 minutes
-            ->exists();
-            
-        if ($recentDuplicate) {
-            Log::warning('Recent file with similar name exists, skipping potential duplicate', [
-                'receipt_id' => $receipt->id,
-                'original_name' => $originalName,
-                'batch_id' => $uploadBatchId
-            ]);
-            continue;
-        }
-        
-        try {
-            // Create new media record
-            $media = new ReceiptMedia();
-            $media->receipt_media = $path;
-            $media->receipt_id = $receipt->id;
-            
-            // Handle descriptions for new media
-            if ($request->has('media_descriptions') && isset($request->media_descriptions[$index])) {
-                $media->description = $request->media_descriptions[$index];
-                Log::info('Media description saved for new upload', [
-                    'index' => $index,
-                    'description' => $request->media_descriptions[$index],
-                    'batch_id' => $uploadBatchId
-                ]);
-            }
-            
-            $media->save();
-            
-            $newMediaFiles[] = [
-                'filename' => $filename,
-                'path' => $path,
-                'description' => $media->description ?? null,
-                'media_id' => $media->id,
+    return $recentDuplicate;
+}
+
+/**
+ * Log detailed invoice changes
+ */
+private function logInvoiceChanges(array $originalValues, Invoice $invoice, Receipt $receipt)
+{
+    $changes = [];
+    
+    foreach ($originalValues as $field => $originalValue) {
+        $currentValue = $invoice->$field;
+        if ($originalValue !== $currentValue) {
+            $changes[$field] = [
+                'from' => $originalValue,
+                'to' => $currentValue
             ];
-            
-            Log::info('Saved new receipt media', [
-                'media_id' => $media->id,
-                'filename' => $filename, 
-                'path' => $path,
-                'has_description' => isset($media->description),
-                'batch_id' => $uploadBatchId
-            ]);
-            
-        } catch (\Exception $e) {
-            Log::error('Failed to save media file', [
-                'receipt_id' => $receipt->id,
-                'filename' => $filename,
-                'error' => $e->getMessage(),
-                'batch_id' => $uploadBatchId
-            ]);
-            
-            // Clean up the uploaded file if database save failed
-            if (Storage::disk('public')->exists($path)) {
-                Storage::disk('public')->delete($path);
-            }
         }
     }
     
-    Log::info('Completed media upload batch', [
-        'receipt_id' => $receipt->id,
-        'batch_id' => $uploadBatchId,
-        'files_processed' => count($newMediaFiles),
-        'files_attempted' => count($request->file('receipt_media'))
-    ]);
-    
-    // Log activity for new media uploads
-    if (!empty($newMediaFiles)) {
+    if (!empty($changes)) {
         Activity::create([
             'user_id' => Auth::id(),
-            'type' => 'receipt',
-            'action' => 'media_uploaded',
-            'description' => "Uploaded " . count($newMediaFiles) . " media file(s) for receipt #{$receipt->id}",
+            'type' => 'invoice',
+            'action' => 'updated',
+            'description' => "Updated invoice #{$invoice->id} with new receipt data",
             'metadata' => [
-                'receipt_id' => $receipt->id,
                 'invoice_id' => $invoice->id,
-                'files_count' => count($newMediaFiles),
-                'files' => $newMediaFiles,
-                'upload_batch_id' => $uploadBatchId
+                'changes' => $changes,
+                'new_receipt_id' => $receipt->id,
+                'revenue_usd' => $invoice->revenue,
             ]
         ]);
     }
 }
-    
-    // Update the invoice table with receipt information
-    $invoice->client_id = $receipt->client_id;
-    $invoice->company_address_id = $request->company_address_id;
-    
-    // Set default to grandTotal (assumed to be in USD unless converted)
-    $grandTotalInUsd = $grandTotal;
-    $invoice->special_mention = $request->input('special_mention');
-    
-    // Convert grandTotal to USD if needed
-    if ($currency !== 'USD') {
-        $conversionResult = $currencyService->convert(
-            $grandTotal,
-            $currency,
-            'USD'
-        );
 
-        // Check if conversion is valid
-        if (isset($conversionResult['converted_amount']) && is_numeric($conversionResult['converted_amount'])) {
-            $grandTotalInUsd = $conversionResult['converted_amount'];
-
-            // Optional sanity check: Log extreme cases
-            if ($grandTotalInUsd > 10000 || $grandTotalInUsd < 0) {
-                Log::warning('Suspicious conversion value', [
-                    'original_amount' => $grandTotal,
-                    'from_currency' => $currency,
-                    'converted_usd' => $grandTotalInUsd,
-                ]);
-            }
-        } else {
-            Log::error('Currency conversion failed', [
-                'invoice_id' => $invoice->id,
-                'amount' => $grandTotal,
-                'from_currency' => $currency,
-            ]);
-            return response()->json(['error' => 'Currency conversion failed'], 500);
-        }
-    }
-
-    // Calculate revenue: converted total - expenses (both in USD now)
-    $revenue = $grandTotalInUsd - $invoice->expenses;
-
-    // Save updated values to the invoice
-    $invoice->amount = $grandTotal;       // original value in original currency
-    $invoice->currency = $currency;       // original currency
-    $invoice->revenue = $revenue;         // USD
-    $invoice->save();
-
-    // Log the update
-    Log::info('Invoice updated', [
-        'invoice_id' => $invoice->id,
-        'original_amount' => $grandTotal,
-        'currency' => $currency,
-        'converted_to_usd' => $grandTotalInUsd,
-        'expenses_usd' => $invoice->expenses,
-        'revenue_usd' => $revenue,
-        'is_new_invoice' => $isNewInvoice,
-        'is_editing_invoice' => $isEditingInvoice
-    ]);
-    
-    // Log activity for invoice editing (if it was an existing invoice)
-    if ($isEditingInvoice && isset($originalValues)) {
-        $changes = [];
-        
-        if ($originalValues['client_id'] != $request->client_id) {
-            $changes['client_id'] = [
-                'from' => $originalValues['client_id'],
-                'to' => $request->client_id
-            ];
-        }
-        
-        if ($originalValues['amount'] != $grandTotal) {
-            $changes['amount'] = [
-                'from' => $originalValues['amount'],
-                'to' => $grandTotal
-            ];
-        }
-        
-        if ($originalValues['currency'] != $currency) {
-            $changes['currency'] = [
-                'from' => $originalValues['currency'],
-                'to' => $currency
-            ];
-        }
-        
-        if ($originalValues['special_mention'] != $request->input('special_mention')) {
-            $changes['special_mention'] = [
-                'from' => $originalValues['special_mention'],
-                'to' => $request->input('special_mention')
-            ];
-        }
-        
-        if (!empty($changes)) {
-            Activity::create([
-                'user_id' => Auth::id(),
-                'type' => 'invoice',
-                'action' => 'updated',
-                'description' => "Updated invoice #{$invoice->id} with new receipt data",
-                'metadata' => [
-                    'invoice_id' => $invoice->id,
-                    'changes' => $changes,
-                    'new_receipt_id' => $receipt->id,
-                    'revenue_usd' => $revenue,
-                    'converted_amount_usd' => $grandTotalInUsd,
-                ]
-            ]);
-        }
-    }
-   
-    DB::commit();
-    Log::info("Transaction committed successfully - receipt created with currency conversion");
-    
-
+/**
+ * Build success response
+ */
+private function buildSuccessResponse(Invoice $invoice, Receipt $receipt, array $conversionResult, array $mediaResult, bool $isNewInvoice, bool $isEditingInvoice, Request $request)
+{
     $response = [
         'success' => true,
         'message' => $isNewInvoice ? "Receipt and new invoice created successfully" : "Receipt created and invoice updated successfully",
@@ -1148,13 +1742,15 @@ if ($request->hasFile('receipt_media')) {
         'invoice_id' => $invoice->id,
         'is_new_invoice' => $isNewInvoice,
         'is_editing_invoice' => $isEditingInvoice,
-        'original_amount' => $grandTotal,
-        'currency' => $currency,
-        'usd_equivalent' => $totalUsdEquivalent,
-        'exchange_rate' => $grandTotalConversionResult['exchange_rate']
+        'original_amount' => $request->grand_total,
+        'currency' => $request->currency,
+        'usd_equivalent' => $conversionResult['total_usd_equivalent'],
+        'exchange_rate' => $conversionResult['exchange_rate'],
+        'media_uploaded' => $mediaResult['new_uploaded'],
+        'existing_media_updated' => $mediaResult['existing_updated']
     ];
     
-    // Add task linking info if task was provided
+    // Add task linking info if applicable
     if ($request->filled('task_id')) {
         $taskLinked = TaskInvoice::where('task_id', $request->task_id)
             ->where('invoice_id', $invoice->id)
@@ -1171,24 +1767,31 @@ if ($request->hasFile('receipt_media')) {
     }
     
     return response()->json($response);
-    
-} catch (\Exception $e) {
+}
+
+/**
+ * Handle transaction errors
+ */
+private function handleTransactionError(\Exception $e, Request $request, string $operation)
+{
     DB::rollBack();
-    Log::error('Transaction failed', [
-        'error' => $e->getMessage(), 
+    
+    Log::error("Transaction failed during {$operation}", [
+        'error' => $e->getMessage(),
         'trace' => $e->getTraceAsString(),
-        'task_id' => $request->input('task_id'), // Log task_id for debugging
-        'invoice_no' => $request->input('invoice_no'), // Log invoice_no for debugging
+        'task_id' => $request->input('task_id'),
+        'invoice_no' => $request->input('invoice_no'),
     ]);
 
     // Log activity for failed operation
     Activity::create([
         'user_id' => Auth::id(),
         'type' => 'invoice',
-        'action' => 'creation_failed',
-        'description' => "Failed to create/update invoice: " . $e->getMessage(),
+        'action' => $operation . '_failed',
+        'description' => "Failed to {$operation} invoice/receipt: " . $e->getMessage(),
         'metadata' => [
             'error_message' => $e->getMessage(),
+            'operation' => $operation,
             'task_id' => $request->input('task_id'),
             'client_id' => $request->input('client_id'),
             'invoice_no' => $request->input('invoice_no'),
@@ -1197,12 +1800,11 @@ if ($request->hasFile('receipt_media')) {
 
     return response()->json([
         'success' => false,
-        'message' => 'Failed to process receipt',
+        'message' => "Failed to {$operation} receipt",
         'error' => $e->getMessage()
     ], 500);
 }
-}
- public function generatePDF($receiptId)
+public function generatePDF($receiptId)
 {
     $receipt = Receipt::with([
         'receiptItems', 
@@ -1339,58 +1941,23 @@ if ($request->hasFile('receipt_media')) {
         return abort(500, 'PDF generation failed: ' . $e->getMessage());
     }
 }
-/**
- * Helper method to check if file is an image
- */
-private function isImageFile($filename)
+private function getNextVersionNumber($invoiceNo, $existingFiles)
 {
-    $imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
-    $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-    return in_array($extension, $imageExtensions);
-}private function getNextVersionNumber($invoiceNo, $existingFiles)
-{
-    $versions = [];
-    
-    Log::info("=== VERSION CALCULATION START ===");
-    Log::info("Invoice No: '{$invoiceNo}'");
-    Log::info("Files to check: " . $existingFiles->count());
-    
-    foreach ($existingFiles as $index => $file) {
-        // Extract just the filename from the full path
-        $fileName = basename($file->file_path);
-        Log::info("Checking file {$index}: '{$fileName}' (Full path: '{$file->file_path}')");
-        
-        // Simplified pattern to match integer versions only: {invoice_no}_ver_{version}.pdf
-        $pattern = '/^' . preg_quote($invoiceNo, '/') . '_ver_(\d+)\.pdf$/i';
-        
-        if (preg_match($pattern, $fileName, $matches)) {
-            $version = (int) $matches[1];
-            $versions[] = $version;
-            Log::info("Found version {$version} in file: {$fileName}");
-        } else {
-            Log::info("No version pattern match for: {$fileName} (Pattern: {$pattern})");
-        }
-    }
-    
-    Log::info("Extracted versions: " . json_encode($versions));
-    
-    if (empty($versions)) {
-        Log::info("No versions found, returning 1");
+    if ($existingFiles->isEmpty()) {
         return 1;
     }
     
-    // Remove duplicates and sort to ensure we get the highest version
-    $versions = array_unique($versions);
-    sort($versions);
+    $maxVersion = 0;
+    foreach ($existingFiles as $file) {
+        if (preg_match('/ver_(\d+)\.pdf$/', $file->file_path, $matches)) {
+            $version = (int) $matches[1];
+            if ($version > $maxVersion) {
+                $maxVersion = $version;
+            }
+        }
+    }
     
-    $maxVersion = max($versions);
-    $nextVersion = $maxVersion + 1;
-    
-    Log::info("All versions: " . json_encode($versions));
-    Log::info("Max version: {$maxVersion}, Next version: {$nextVersion}");
-    Log::info("=== VERSION CALCULATION END ===");
-    
-    return $nextVersion;
+    return $maxVersion + 1;
 }
 private function generateNewPdf($targetReceipt, $invoiceNo, $receiptIds, $existingFiles)
 {
@@ -1551,7 +2118,200 @@ public function restorePDF($receiptFileId)
         return response()->json(['error' => 'Failed to restore PDF file'], 500);
     }
 }
-
+public function bulkPermanentDelete(Request $request)
+{
+    try {
+        $invoiceIds = $request->input('invoice_ids', []);
+        
+        if (empty($invoiceIds) || !is_array($invoiceIds)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No invoices selected for deletion.'
+            ], 400);
+        }
+        
+        Log::info("Attempting bulk permanent delete for invoices: " . implode(', ', $invoiceIds));
+        
+        // Validate invoice IDs
+        $invoiceIds = array_filter($invoiceIds, 'is_numeric');
+        
+        if (empty($invoiceIds)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid invoice IDs provided.'
+            ], 400);
+        }
+        
+        // Find all soft-deleted invoices that belong to the user
+        $invoices = Invoice::onlyTrashed()
+            ->with(['client' => function($query) {
+                $query->withTrashed(); // Include soft-deleted clients
+            }])
+            ->whereIn('id', $invoiceIds)
+            ->where(function($query) {
+                // Only allow user's own invoices or admin can delete all
+                if (!auth()->user()->isAdmin()) {
+                    $query->where('user_id', auth()->user()->id);
+                }
+            })
+            ->get();
+            
+        if ($invoices->isEmpty()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No eligible invoices found for deletion.'
+            ], 404);
+        }
+        
+        $deletedCount = 0;
+        $errors = [];
+        
+        foreach ($invoices as $invoice) {
+            try {
+                Log::info("Processing bulk deletion for invoice: {$invoice->invoice_no}");
+                
+                // Clean up related records
+                $this->cleanupRelatedRecords($invoice);
+                
+                // Perform permanent deletion
+                if ($invoice->forceDelete()) {
+                    $deletedCount++;
+                    Log::info("Successfully deleted invoice: {$invoice->invoice_no}");
+                } else {
+                    $errors[] = "Failed to delete invoice: {$invoice->invoice_no}";
+                }
+                
+            } catch (\Exception $e) {
+                Log::error("Error deleting invoice {$invoice->invoice_no}: " . $e->getMessage());
+                $errors[] = "Error deleting invoice {$invoice->invoice_no}: " . $e->getMessage();
+            }
+        }
+        
+        // Prepare response message
+        $message = "Successfully deleted {$deletedCount} invoice(s).";
+        if (!empty($errors)) {
+            $message .= " Errors: " . implode(', ', array_slice($errors, 0, 3));
+            if (count($errors) > 3) {
+                $message .= " and " . (count($errors) - 3) . " more.";
+            }
+        }
+        
+        return response()->json([
+            'success' => $deletedCount > 0,
+            'message' => $message,
+            'deleted_count' => $deletedCount,
+            'errors' => $errors
+        ]);
+        
+    } catch (\Exception $e) {
+        Log::error('Error in bulk permanent delete: ' . $e->getMessage());
+        return response()->json([
+            'success' => false,
+            'message' => 'An error occurred during bulk deletion.'
+        ], 500);
+    }
+}
+public function bulkRestore(Request $request)
+{
+    try {
+        $invoiceIds = $request->input('invoice_ids', []);
+        
+        if (empty($invoiceIds) || !is_array($invoiceIds)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No invoices selected for restoration.'
+            ], 400);
+        }
+        
+        Log::info("Attempting bulk restore for invoices: " . implode(', ', $invoiceIds));
+        
+        // Validate invoice IDs
+        $invoiceIds = array_filter($invoiceIds, 'is_numeric');
+        
+        if (empty($invoiceIds)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid invoice IDs provided.'
+            ], 400);
+        }
+        
+        // Find all soft-deleted invoices that belong to the user
+        $invoices = Invoice::onlyTrashed()
+            ->whereIn('id', $invoiceIds)
+            ->where(function($query) {
+                // Only allow user's own invoices or admin can restore all
+                if (!auth()->user()->isAdmin()) {
+                    $query->where('user_id', auth()->user()->id);
+                }
+            })
+            ->get();
+            
+        if ($invoices->isEmpty()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No eligible invoices found for restoration.'
+            ], 404);
+        }
+        
+        $restoredCount = 0;
+        $errors = [];
+        
+        foreach ($invoices as $invoice) {
+            try {
+                Log::info("Processing bulk restore for invoice: {$invoice->invoice_no}");
+                
+                // Restore the invoice
+                if ($invoice->restore()) {
+                    $restoredCount++;
+                    Log::info("Successfully restored invoice: {$invoice->invoice_no}");
+                    
+                    // Log activity (optional)
+                    if (class_exists('App\Models\Activity')) {
+                        Activity::create([
+                            'user_id' => auth()->id(),
+                            'type' => 'invoice',
+                            'action' => 'bulk_restore',
+                            'description' => 'Bulk restored invoice: ' . $invoice->invoice_no,
+                            'metadata' => [
+                                'invoice_id' => $invoice->id,
+                                'invoice_no' => $invoice->invoice_no
+                            ]
+                        ]);
+                    }
+                } else {
+                    $errors[] = "Failed to restore invoice: {$invoice->invoice_no}";
+                }
+                
+            } catch (\Exception $e) {
+                Log::error("Error restoring invoice {$invoice->invoice_no}: " . $e->getMessage());
+                $errors[] = "Error restoring invoice {$invoice->invoice_no}: " . $e->getMessage();
+            }
+        }
+        
+        // Prepare response message
+        $message = "Successfully restored {$restoredCount} invoice(s).";
+        if (!empty($errors)) {
+            $message .= " Errors: " . implode(', ', array_slice($errors, 0, 3));
+            if (count($errors) > 3) {
+                $message .= " and " . (count($errors) - 3) . " more.";
+            }
+        }
+        
+        return response()->json([
+            'success' => $restoredCount > 0,
+            'message' => $message,
+            'restored_count' => $restoredCount,
+            'errors' => $errors
+        ]);
+        
+    } catch (\Exception $e) {
+        Log::error('Error in bulk restore: ' . $e->getMessage());
+        return response()->json([
+            'success' => false,
+            'message' => 'An error occurred during bulk restoration.'
+        ], 500);
+    }
+}
 /**
  * Permanently delete a PDF file (also removes physical file)
  */
@@ -1988,7 +2748,7 @@ public function getPdf($invoiceId)
     // Check if we need to generate a new PDF or use existing one
     $existingPdf = $activePdfs->first();
     
-    if ($existingPdf && \Storage::disk('public')->exists(str_replace('storage/', '', $existingPdf->file_path))) {
+    if ($existingPdf && Storage::disk('public')->exists(str_replace('storage/', '', $existingPdf->file_path))) {
         // Use existing PDF
         Log::info("Using existing PDF for invoice_id: {$invoiceId}, file: {$existingPdf->file_path}");
         return view('pdf.invoicepdfview', [
@@ -2005,7 +2765,20 @@ public function getPdf($invoiceId)
     } else {
         // Generate new PDF only if no existing PDF found or file doesn't exist
         Log::info("Generating NEW PDF for invoice_id: {$invoiceId} with invoice_no: {$invoiceNo}");
-        $pdfResult = $this->generateNewPdf($receipts->first(), $invoiceNo, $receiptIds, $allPdfs);
+        
+        // FIXED: Make sure generateNewPdf returns an array, not a View
+        $pdfData = $this->generateNewPdf($receipts->first(), $invoiceNo, $receiptIds, $allPdfs);
+        
+        // Ensure $pdfData is an array (handle case where generateNewPdf might return a View)
+        if ($pdfData instanceof \Illuminate\View\View) {
+            // If generateNewPdf returns a View, extract the data or create a default array
+            $pdfData = [
+                'pdfPath' => null,
+                'fileName' => null,
+                'noData' => true,
+                'allPdfs' => collect(),
+            ];
+        }
         
         // Refresh the collections after PDF generation
         $allPdfs = ReceiptFile::withTrashed()
@@ -2033,61 +2806,66 @@ public function getPdf($invoiceId)
             ['path' => request()->url(), 'pageName' => 'trashed_page']
         );
         
-        // Add pagination data to the view
-        $pdfResult['activePaginatedPdfs'] = $activePaginatedPdfs;
-        $pdfResult['trashedPaginatedPdfs'] = $trashedPaginatedPdfs;
-        $pdfResult['totalPdfs'] = $allPdfs->count();
-        $pdfResult['activePdfs'] = $activePdfs->count();
-        $pdfResult['trashedPdfs'] = $trashedPdfs->count();
+        // FIXED: Now safely add pagination data to the array
+        $pdfData['activePaginatedPdfs'] = $activePaginatedPdfs;
+        $pdfData['trashedPaginatedPdfs'] = $trashedPaginatedPdfs;
+        $pdfData['totalPdfs'] = $allPdfs->count();
+        $pdfData['activePdfs'] = $activePdfs->count();
+        $pdfData['trashedPdfs'] = $trashedPdfs->count();
         
-        return view('pdf.invoicepdfview', $pdfResult);
+        return view('pdf.invoicepdfview', $pdfData);
     }
 }
 /**
  * Process receipt media to avoid duplicates and handle errors
  */
-private function processReceiptMedia($receipt)
-{
-    $processedMedia = [];
-    
-    if (!$receipt->receiptMedia || $receipt->receiptMedia->count() === 0) {
-        Log::info("No media found for receipt ID: {$receipt->id}");
-        return $processedMedia;
-    }
-    
-    // Create a unique collection to avoid duplicates
-    $uniqueMedia = $receipt->receiptMedia->unique('receipt_media');
-    
-    Log::info("Original media count: {$receipt->receiptMedia->count()}, Unique media count: {$uniqueMedia->count()}");
-    
-    foreach ($uniqueMedia as $index => $media) {
-        $fullPath = storage_path('app/public/' . $media->receipt_media);
-        $isImage = $this->isImageFile($media->receipt_media);
-        $exists = file_exists($fullPath);
+ private function processReceiptMedia($receipt)
+    {
+        $processedMedia = [];
         
-        // Skip if file doesn't exist or path is empty
-        if (!$exists || empty($media->receipt_media)) {
-            Log::warning("Skipping media - File not found or empty path: {$media->receipt_media}");
-            continue;
+        if (!$receipt->receiptMedia || $receipt->receiptMedia->count() === 0) {
+            Log::info("No media found for receipt ID: {$receipt->id}");
+            return $processedMedia;
         }
         
-        $processedMedia[] = [
-            'original' => $media,
-            'index' => $index,
-            'path' => $media->receipt_media,
-            'full_path' => $fullPath,
-            'is_image' => $isImage,
-            'exists' => $exists,
-            'filename' => basename($media->receipt_media),
-            'extension' => strtolower(pathinfo($media->receipt_media, PATHINFO_EXTENSION))
-        ];
+        $uniqueMedia = $receipt->receiptMedia->unique('receipt_media');
         
-        Log::info("Added media {$index}: Path={$media->receipt_media}, IsImage={$isImage}, Exists={$exists}");
+        Log::info("Original media count: {$receipt->receiptMedia->count()}, Unique media count: {$uniqueMedia->count()}");
+        
+        foreach ($uniqueMedia as $index => $media) {
+            $fullPath = storage_path('app/public/' . $media->receipt_media);
+            $isImage = $this->isImageFile($media->receipt_media);
+            $exists = file_exists($fullPath);
+            
+            if (!$exists || empty($media->receipt_media)) {
+                Log::warning("Skipping media - File not found or empty path: {$media->receipt_media}");
+                continue;
+            }
+            
+            $processedMedia[] = [
+                'original' => $media,
+                'index' => $index,
+                'path' => $media->receipt_media,
+                'full_path' => $fullPath,
+                'is_image' => $isImage,
+                'exists' => $exists,
+                'filename' => basename($media->receipt_media),
+                'extension' => strtolower(pathinfo($media->receipt_media, PATHINFO_EXTENSION))
+            ];
+            
+            Log::info("Added media {$index}: Path={$media->receipt_media}, IsImage={$isImage}, Exists={$exists}");
+        }
+        
+        Log::info("Final processed media count: " . count($processedMedia));
+        return $processedMedia;
     }
-    
-    Log::info("Final processed media count: " . count($processedMedia));
-    return $processedMedia;
-}
+
+    private function isImageFile($filename)
+    {
+        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'];
+        return in_array($extension, $imageExtensions);
+    }
 
 /**
  * Helper method to check if file is an image
@@ -2194,6 +2972,124 @@ public function updateGrossMonth(Request $request, $id)
         ], 500);
     }
 }
-
-
+public function permanentDelete($id)
+{
+    try {
+        Log::info("Attempting to permanently delete invoice with ID: {$id}");
+        
+        // Find the soft-deleted invoice
+// In your permanentDelete method:
+$invoice = Invoice::onlyTrashed()
+    ->with(['client' => function($query) {
+        $query->withTrashed(); // Include soft-deleted clients
+    }])
+    ->findOrFail($id);
+        Log::info("Found soft-deleted invoice: {$invoice->invoice_no}");
+        
+        // Check if user has permission to delete this invoice
+        if (auth()->user()->id !== $invoice->user_id && !auth()->user()->isAdmin()) {
+            Log::warning("User " . auth()->user()->id . " attempted to delete invoice {$invoice->id} without permission");
+            return response()->json([
+                'success' => false,
+                'message' => 'You do not have permission to permanently delete this invoice.'
+            ], 403);
+        }
+        
+        // Store invoice details for response
+          $invoiceNo = $invoice->invoice_no;
+        $clientName = optional($invoice->client)->client_name ?? 'Unknown Client';
+        
+        Log::info("Starting cleanup of related records for invoice {$invoiceNo}");
+        
+        // Clean up related records step by step with error handling
+        try {
+            // Delete receipts
+            $receiptsCount = $invoice->receipts()->count();
+            if ($receiptsCount > 0) {
+                Log::info("Deleting {$receiptsCount} receipts for invoice {$invoiceNo}");
+                $invoice->receipts()->forceDelete();
+            }
+            
+            // Delete currency conversions
+            $conversionsCount = $invoice->currencyConversions()->count();
+            if ($conversionsCount > 0) {
+                Log::info("Deleting {$conversionsCount} currency conversions for invoice {$invoiceNo}");
+                $invoice->currencyConversions()->forceDelete();
+            }
+            
+            // Detach tasks
+            $tasksCount = $invoice->tasks()->count();
+            if ($tasksCount > 0) {
+                Log::info("Detaching {$tasksCount} tasks for invoice {$invoiceNo}");
+                $invoice->tasks()->detach();
+            }
+            
+        } catch (\Exception $e) {
+            Log::error("Error cleaning up related records for invoice {$invoiceNo}: " . $e->getMessage());
+            // Continue with deletion even if cleanup fails
+        }
+        
+        Log::info("Attempting to permanently delete invoice {$invoiceNo}");
+        
+        // Use the parent's forceDelete method directly to avoid potential issues
+    $deleted = $invoice->forceDelete();
+        
+        if ($deleted) {
+            Log::info("Successfully permanently deleted invoice {$invoiceNo}");
+            return response()->json([
+                'success' => true,
+                'message' => "Invoice {$invoiceNo} for {$clientName} has been permanently deleted."
+            ]);
+        } else {
+            Log::error("Failed to permanently delete invoice {$invoiceNo}");
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to permanently delete the invoice.'
+            ], 500);
+        }
+        
+    } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        Log::error("Invoice not found for permanent deletion: ID {$id}");
+        return response()->json([
+            'success' => false,
+            'message' => 'Invoice not found or already permanently deleted.'
+        ], 404);
+        
+    } catch (\Exception $e) {
+        Log::error('Error permanently deleting invoice: ' . $e->getMessage());
+        return response()->json([
+            'success' => false,
+            'message' => 'An error occurred while trying to permanently delete the invoice.'
+        ], 500);
+    }
+}
+private function cleanupRelatedRecords($invoice)
+{
+    try {
+        // Delete receipts
+        $receiptsCount = $invoice->receipts()->count();
+        if ($receiptsCount > 0) {
+            Log::info("Deleting {$receiptsCount} receipts for invoice {$invoice->invoice_no}");
+            $invoice->receipts()->forceDelete();
+        }
+        
+        // Delete currency conversions
+        $conversionsCount = $invoice->currencyConversions()->count();
+        if ($conversionsCount > 0) {
+            Log::info("Deleting {$conversionsCount} currency conversions for invoice {$invoice->invoice_no}");
+            $invoice->currencyConversions()->forceDelete();
+        }
+        
+        // Detach tasks
+        $tasksCount = $invoice->tasks()->count();
+        if ($tasksCount > 0) {
+            Log::info("Detaching {$tasksCount} tasks for invoice {$invoice->invoice_no}");
+            $invoice->tasks()->detach();
+        }
+        
+    } catch (\Exception $e) {
+        Log::error("Error cleaning up related records for invoice {$invoice->invoice_no}: " . $e->getMessage());
+        // Don't throw - continue with deletion
+    }
+}
 }

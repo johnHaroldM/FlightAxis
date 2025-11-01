@@ -22,19 +22,39 @@ class ConfirmablePasswordController extends Controller
     /**
      * Confirm the user's password.
      */
-    public function store(Request $request): RedirectResponse
+     public function store(Request $request): RedirectResponse
     {
-        if (! Auth::guard('web')->validate([
-            'email' => $request->user()->email,
-            'password' => $request->password,
-        ])) {
-            throw ValidationException::withMessages([
-                'password' => __('auth.password'),
+       // Validate credentials
+    $credentials = $request->validate([
+        'email' => 'required|email',
+        'password' => 'required',
+    ]);
+
+    // Attempt authentication
+    if (Auth::attempt($credentials)) {
+        $user = Auth::user();
+
+        // Check if the user account is inactive
+        if (method_exists($user, 'isInactive') && $user->isInactive()) {
+            Auth::logout();
+            return back()->withErrors([
+                'email' => 'Your account has been deactivated. Please contact an administrator.',
             ]);
         }
 
+        // Regenerate session
+        $request->session()->regenerate();
+
+        // Store password confirmation timestamp
         $request->session()->put('auth.password_confirmed_at', time());
 
+        // Redirect to intended page
         return redirect()->intended(route('dashboard', absolute: false));
+    }
+
+    // If authentication fails
+    return back()->withErrors([
+        'email' => 'The provided credentials do not match our records.',
+    ]);
     }
 }

@@ -2,17 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\ProcessExcelImport;
 use App\Models\Client;
+use App\Models\ImportProgress;
 use App\Models\Invoice;
 use App\Models\Receipt;
+use App\Models\ReceiptFile;
 use App\Models\ReceiptItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use League\Csv\Reader;
 use League\Csv\Writer;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use SplTempFileObject;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -36,107 +41,116 @@ class CsvImportExportController extends Controller
     /**
      * Import CSV data
      */
-    public function import(Request $request)
-    {
-        // Validate the uploaded file
-        $validator = Validator::make($request->all(), [
-            'csv_file' => 'required|file|mimes:csv,txt|max:10240',
+public function import(Request $request)
+{
+    Log::info('Starting Excel import process', [
+        'user_id' => Auth::id(),
+        'timestamp' => now()
+    ]);
+
+    // Validate the uploaded file
+    $validator = Validator::make($request->all(), [
+        'excel_file' => 'required|file|mimes:xlsx,xls|max:10240',
+    ]);
+
+    if ($validator->fails()) {
+        Log::warning('File validation failed', [
+            'errors' => $validator->errors()->toArray(),
+            'request_data' => $request->all()
         ]);
+        return redirect()->back()->withErrors($validator)->withInput();
+    }
 
-        if ($validator->fails()) {
-            return redirect()->back()->withErrors($validator)->withInput();
+    try {
+        $file = $request->file('excel_file');
+        $originalName = $file->getClientOriginalName();
+        
+        // Store the file temporarily
+        $tempPath = $file->store('temp/imports', 'local');
+        $absolutePath = Storage::disk('local')->path($tempPath);
+        
+        if (!file_exists($absolutePath)) {
+            throw new \Exception("File was not stored properly at: " . $absolutePath);
         }
-
-        try {
-            // Get the uploaded file
-            $file = $request->file('csv_file');
-            
-            // Create CSV reader
-            $csv = Reader::createFromPath($file->getPathname(), 'r');
-            $csv->setHeaderOffset(0); // First row as the header
-            
-            // Start a database transaction
-            DB::beginTransaction();
-            
-            $successCount = 0;
-            $errorCount = 0;
-            $errors = [];
-            
-            // Process each row
-            foreach ($csv as $index => $row) {
-                try {
-                    // Required fields validation
-                    if (empty($row['Invoice no.']) || empty($row['Client']) || empty($row['Date Issued'])) {
-                        $errors[] = "Row #" . ($index + 2) . ": Missing required fields";
-                        $errorCount++;
-                        continue;
-                    }
-                    
-                    // Find or create client
-                    $client = Client::firstOrCreate(
-                        ['client_name' => $row['Client']]
-                    );
-                    
-                    // Check if invoice already exists
-                    $existingInvoice = Invoice::where('invoice_no', $row['Invoice no.'])->first();
-                    if ($existingInvoice) {
-                        $errors[] = "Row #" . ($index + 2) . ": Invoice " . $row['Invoice no.'] . " already exists";
-                        $errorCount++;
-                        continue;
-                    }
-                    
-                    // Create invoice
-                    $invoice = new Invoice([
-                        'invoice_no' => $row['Invoice no.'],
-                        'date_issued' => date('Y-m-d', strtotime($row['Date Issued'])),
-                        'currency' => $row['Currency'] ?? 'USD',
-                        'amount' => $row['Amount'] ?? 0,
-                        'status' => $row['Status'] ?? 'pending',
-                        'client_id' => $client->id,
-                        'description' => $row['Description'] ?? '',
-                        'expenses' => $row['Expenses'] ?? 0,
-                        'revenue' => $row['Revenue'] ?? 0,
-                        'user_id' => Auth::id()
-                    ]);
-                    
-                    $invoice->save();
-                    
-                    // Create receipt if remarks exist
-                    if (!empty($row['Remarks'])) {
-                        $receipt = new Receipt([
-                            'invoice_id' => $invoice->id,
-                            'remarks' => $row['Remarks'],
-                            'grand_total' => $row['Amount'] ?? 0,
-                        ]);
-                        
-                        $receipt->save();
-                    }
-                    
-                    $successCount++;
-                } catch (\Exception $e) {
-                    $errors[] = "Row #" . ($index + 2) . ": " . $e->getMessage();
-                    $errorCount++;
-                }
-            }
-            
-            // Commit the transaction if no errors, otherwise rollback
-            if ($errorCount === 0) {
-                DB::commit();
-                return redirect()->back()->with('success', "Successfully imported $successCount invoices.");
-            } else {
-                DB::rollback();
-                return redirect()->back()
-                    ->with('error', "Import failed: $errorCount errors. $successCount were valid.")
-                    ->with('import_errors', $errors);
-            }
-            
-        } catch (\Exception $e) {
-            DB::rollback();
-            Log::error('CSV Import error: ' . $e->getMessage());
-            return redirect()->back()->with('error', 'Import failed: ' . $e->getMessage());
+        
+        // Create import progress record
+        $importProgress = ImportProgress::create([
+            'user_id' => Auth::id(),
+            'filename' => $originalName,
+            'status' => 'queued',
+            'progress_percentage' => 0,
+            'current_message' => 'Import queued for processing...',
+            'success_count' => 0,
+            'error_count' => 0,
+            'started_at' => now()
+        ]);
+        
+        // Dispatch the job synchronously (runs immediately)
+        ProcessExcelImport::dispatchSync($absolutePath, Auth::id(), $importProgress->id, $originalName);
+        
+        Log::info('Excel import job completed synchronously', [
+            'import_id' => $importProgress->id,
+            'user_id' => Auth::id(),
+            'filename' => $originalName
+        ]);
+        
+        // Refresh the import progress to get final status
+        $importProgress->refresh();
+        
+        if ($importProgress->status === 'completed') {
+            return redirect()->back()->with('success', 'Import completed successfully! ' . $importProgress->success_count . ' records processed.')
+                ->with('import_id', $importProgress->id);
+        } else {
+            return redirect()->back()->with('error', 'Import failed: ' . $importProgress->current_message)
+                ->with('import_id', $importProgress->id);
         }
+            
+    } catch (\Exception $e) {
+        Log::error('Excel Import error', [
+            'error' => $e->getMessage(),
+            'file' => $e->getFile(),
+            'line' => $e->getLine(),
+            'user_id' => Auth::id()
+        ]);
+        return redirect()->back()->with('error', 'Failed to process import: ' . $e->getMessage());
+    }
+}
+public function checkImportProgress($importId)
+{
+    $importProgress = ImportProgress::find($importId);
+    
+    if (!$importProgress) {
+        return response()->json(['error' => 'Import not found'], 404);
     }
     
+    // Check if user owns this import
+    if ($importProgress->user_id !== Auth::id()) {
+        return response()->json(['error' => 'Unauthorized'], 403);
+    }
+    
+    return response()->json([
+        'id' => $importProgress->id,
+        'status' => $importProgress->status,
+        'progress_percentage' => $importProgress->progress_percentage,
+        'current_message' => $importProgress->current_message,
+        'success_count' => $importProgress->success_count,
+        'error_count' => $importProgress->error_count,
+        'sheet_results' => $importProgress->sheet_results,
+        'errors' => $importProgress->errors,
+        'started_at' => $importProgress->started_at,
+        'completed_at' => $importProgress->completed_at
+    ]);
+}
+
+// 5. Get user's import history
+public function getImportHistory()
+{
+    $imports = ImportProgress::where('user_id', Auth::id())
+        ->orderBy('created_at', 'desc')
+        ->paginate(10);
+    
+    return response()->json($imports);
+}
     /**
      * Export all invoices to CSV
      * */

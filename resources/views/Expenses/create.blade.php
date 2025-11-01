@@ -23,7 +23,7 @@
                         </div>
                     @endif
 
-                    <form action="{{ route('expenses.store') }}" method="POST">
+                    <form action="{{ route('expenses.store') }}" method="POST" enctype="multipart/form-data">
                         @csrf
                         
                         <div class="mb-3">
@@ -83,6 +83,25 @@
                             <div class="form-text">Enter an existing category or create a new one</div>
                         </div>
 
+                        <!-- Media Upload Section -->
+                        <div class="mb-3">
+                            <label for="media" class="form-label">Attachments</label>
+                            <div class="media-upload-container">
+                                <input type="file" class="form-control @error('media.*') is-invalid @enderror" 
+                                    id="media" name="media[]" multiple accept="image/*,.pdf,.doc,.docx,.txt">
+                                @error('media.*')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                                <div class="form-text">
+                                    You can upload multiple files (images, PDFs, documents). Maximum 10MB per file.
+                                    <br>Supported formats: JPEG, PNG, GIF, PDF, DOC, DOCX, TXT
+                                </div>
+                            </div>
+                            
+                            <!-- Preview container -->
+                            <div id="mediaPreview" class="mt-3"></div>
+                        </div>
+
                         <div class="d-grid mt-4">
                             <button type="submit" class="btn btn-primary">
                                 <i class="bi bi-save me-1"></i> Save Expense
@@ -94,4 +113,145 @@
         </div>
     </div>
 </div>
+
+<style>
+.media-upload-container {
+    position: relative;
+}
+
+.media-preview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.media-preview-item {
+    position: relative;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 8px;
+    background: #f8f9fa;
+    max-width: 150px;
+}
+
+.media-preview-item img {
+    width: 100%;
+    height: 100px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+
+.file-info {
+    font-size: 0.8rem;
+    color: #666;
+    margin-top: 5px;
+    word-break: break-all;
+}
+
+.remove-file {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    background: #dc3545;
+    color: white;
+    border: none;
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.file-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #e9ecef;
+    height: 100px;
+    border-radius: 4px;
+    color: #6c757d;
+    font-size: 0.8rem;
+    text-align: center;
+}
+</style>
+
+<script>
+document.getElementById('media').addEventListener('change', function(e) {
+    const files = Array.from(e.target.files);
+    const previewContainer = document.getElementById('mediaPreview');
+    previewContainer.innerHTML = '';
+
+    if (files.length > 0) {
+        const previewDiv = document.createElement('div');
+        previewDiv.className = 'media-preview';
+        
+        files.forEach((file, index) => {
+            const previewItem = document.createElement('div');
+            previewItem.className = 'media-preview-item';
+            
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'remove-file';
+            removeBtn.innerHTML = '×';
+            removeBtn.onclick = () => removeFile(index);
+            
+            previewItem.appendChild(removeBtn);
+            
+            if (file.type.startsWith('image/')) {
+                const img = document.createElement('img');
+                img.src = URL.createObjectURL(file);
+                img.onload = () => URL.revokeObjectURL(img.src);
+                previewItem.appendChild(img);
+            } else {
+                const fileDiv = document.createElement('div');
+                fileDiv.className = 'file-preview';
+                fileDiv.innerHTML = `<i class="bi bi-file-earmark"></i><br>${getFileTypeIcon(file.type)}`;
+                previewItem.appendChild(fileDiv);
+            }
+            
+            const fileInfo = document.createElement('div');
+            fileInfo.className = 'file-info';
+            fileInfo.textContent = `${file.name} (${formatFileSize(file.size)})`;
+            previewItem.appendChild(fileInfo);
+            
+            previewDiv.appendChild(previewItem);
+        });
+        
+        previewContainer.appendChild(previewDiv);
+    }
+});
+
+function removeFile(index) {
+    const input = document.getElementById('media');
+    const files = Array.from(input.files);
+    files.splice(index, 1);
+    
+    // Create new FileList
+    const dt = new DataTransfer();
+    files.forEach(file => dt.items.add(file));
+    input.files = dt.files;
+    
+    // Trigger change event to update preview
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function formatFileSize(bytes) {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+function getFileTypeIcon(mimeType) {
+    if (mimeType.includes('pdf')) return 'PDF';
+    if (mimeType.includes('doc')) return 'DOC';
+    if (mimeType.includes('text')) return 'TXT';
+    return 'FILE';
+}
+</script>
 @endsection

@@ -16,7 +16,8 @@ class BankAccount extends Model
         'account_name',
         'account_number',
         'swift_code',
-        'notes',
+        'address',
+        'bank_code'
 
     ];
 

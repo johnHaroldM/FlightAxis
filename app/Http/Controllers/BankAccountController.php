@@ -37,7 +37,8 @@ class BankAccountController extends BaseController
             'account_name' => 'required|string|max:255',
             'account_number' => 'required|string|max:255',
             'swift_code' => 'nullable|string|max:255',
-            'notes' => 'nullable|string',
+            'address' => 'required|string|max:255',
+            'bank_code' => 'required|string|max:255',
         ]);
 
         \App\Models\BankAccount::create($validated);
@@ -63,7 +64,8 @@ class BankAccountController extends BaseController
             'account_name' => 'required|string|max:255',
             'account_number' => 'required|string|max:255',
             'swift_code' => 'nullable|string|max:255',
-            'notes' => 'nullable|string',
+            'address' => 'required|string|max:255',
+            'bank_code' => 'required|string|max:255',
         ]);
 
         $bankAccount->update($validated);

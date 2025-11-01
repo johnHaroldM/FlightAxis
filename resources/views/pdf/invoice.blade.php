@@ -265,7 +265,6 @@ tr:nth-child(even) {
     text-align: right;
     margin: 15px 25px 0 25px; /* Same margins as table-section */
 }
-
 .grand-total {
     display: inline-block;
     background-color: #2b5797;
@@ -285,6 +284,26 @@ tr:nth-child(even) {
 .grand-total .amount {
     display: inline-block;
 }
+.total-box {
+    display: inline-block;
+    background-color: #2b5797;
+    color: white;
+    font-size: 12pt;
+    font-weight: bold;
+    padding: 10px 20px;
+    border: 2px solid #2b5797;
+    min-width: 200px;
+    margin-bottom: 10px;
+}
+.total-box .label {
+    display: inline-block;
+    margin-right: 20px;
+}
+
+.total-box .amount {
+    display: inline-block;
+}
+
 
 /* Bank details and payment terms */
 .bottom-section {
@@ -615,12 +634,24 @@ tr:nth-child(even) {
     </div>
     
     <!-- Grand Total Section -->
-    <div class="total-section">
-        <div class="grand-total">
-            <span class="label">GRAND TOTAL</span>
-            <span class="amount">{{ $receipt->invoice->currency }} {{ number_format($receipt->grand_total ?? $receipt->invoice->amount, 2) }}</span>
-        </div>
+
+   <div class="total-section">
+    <div class="total-box mb-2">
+        <span class="label">Subtotal:</span>
+        <span class="amount">{{ $receipt->invoice->currency }} {{ number_format($receipt->subtotal ?? 0, 2) }}</span>
     </div>
+
+    <div class="total-box mb-2">
+        <span class="label">VAT (12%):</span>
+        <span class="amount">{{ $receipt->invoice->currency }} {{ number_format($receipt->vat_amount ?? 0, 2) }}</span>
+    </div>
+
+    <div class="grand-total mt-2">
+        <span class="label">GRAND TOTAL</span>
+        <span class="amount">{{ $receipt->invoice->currency }} {{ number_format($receipt->grand_total ?? $receipt->invoice->amount, 2) }}</span>
+    </div>
+</div>
+
     
     <!-- Bank Details Section -->
     @if($receipt->bankAccount)

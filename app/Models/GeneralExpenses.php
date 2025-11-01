@@ -31,4 +31,22 @@ class GeneralExpenses extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    // Relationship to media files
+    public function media()
+    {
+        return $this->hasMany(ExpenseMedia::class, 'expense_id');
+    }
+
+    // Helper method to get image files only
+    public function images()
+    {
+        return $this->media()->where('mime_type', 'like', 'image/%');
+    }
+
+    // Helper method to get all media files
+    public function getAllMedia()
+    {
+        return $this->media()->orderBy('created_at', 'asc');
+    }
 }

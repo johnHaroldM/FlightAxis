@@ -16,23 +16,23 @@ class AdminMiddleware
      * @param  \Closure  $next
      * @return \Symfony\Component\HttpFoundation\Response
      */
-    public function handle(Request $request, Closure $next): Response
-    {
-        // Check if the user is authenticated
-        if (!Auth::check()) {
-            // Redirect to login if the user is not authenticated
-            return redirect()->route('login')->with('error', 'You must be logged in to access this page.');
-        }
-
-        // Get the authenticated user
-        $user = Auth::user();
-
-        // Check if the authenticated user is an admin
-        if (!$user->role || $user->role->name !== 'admin') {
-            return redirect('/')->with('error', 'You do not have admin access.');
-        }
-
-        // Proceed with the request if the user is an admin
-        return $next($request);
+   public function handle(Request $request, Closure $next): Response
+{
+    // Check if the user is authenticated
+    if (!Auth::check()) {
+        return redirect()->route('login')->with('error', 'You must be logged in to access this page.');
     }
+
+    // Get the authenticated user
+    $user = Auth::user();
+
+    // Check if the authenticated user has admin OR dev_mode role
+    if (!$user->role || !in_array($user->role->name, ['admin', 'dev_mode'])) {
+        return redirect('/')->with('error', 'You do not have access to this page.');
+    }
+
+    // Proceed with the request
+    return $next($request);
+}
+
 }

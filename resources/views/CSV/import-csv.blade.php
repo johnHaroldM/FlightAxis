@@ -45,7 +45,7 @@
                                         <div class="mb-4">
                                             <label for="csv_file" class="form-label fw-semibold">Select CSV File</label>
                                             <div class="upload-zone border rounded p-4 text-center bg-light">
-                                                <input type="file" name="csv_file" id="csv_file" class="d-none" accept=".csv">
+                                                <input type="file" name="excel_file" id="csv_file" class="d-none" accept=".csv,.xlsx,.xls">
                                                 <label for="csv_file" class="d-block mb-0 cursor-pointer">
                                                     <i class="bi bi-cloud-upload text-primary fs-1 mb-2"></i>
                                                     <div class="fw-semibold text-primary mb-1">Choose CSV file or drag here</div>
@@ -242,24 +242,26 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
     
-    function handleFileSelection(file) {
-        const fileExt = file.name.split('.').pop().toLowerCase();
-        
-        if (fileExt !== 'csv') {
-            Swal.fire({
-                icon: 'error',
-                title: 'Invalid File',
-                text: 'Please select a CSV file.',
-                confirmButtonColor: '#0d6efd'
-            });
-            fileInput.value = '';
-            fileInfo.classList.add('d-none');
-            return;
-        }
-        
-        fileNameDisplay.textContent = file.name;
-        fileInfo.classList.remove('d-none');
+  function handleFileSelection(file) {
+    const fileExt = file.name.split('.').pop().toLowerCase();
+    const allowedExts = ['csv', 'xlsx', 'xls'];
+
+    if (!allowedExts.includes(fileExt)) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Invalid File',
+            text: 'Please select a CSV or Excel file (.csv, .xlsx, .xls).',
+            confirmButtonColor: '#0d6efd'
+        });
+        fileInput.value = '';
+        fileInfo.classList.add('d-none');
+        return;
     }
+
+    fileNameDisplay.textContent = file.name;
+    fileInfo.classList.remove('d-none');
+}
+
     
     // Import form
     document.getElementById('importForm').addEventListener('submit', function(e) {

@@ -61,12 +61,12 @@
         <div class="col-md-12">
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
+                    
                     <h4>Invoices</h4>
-                    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createInvoiceModal">
+                    <a href="{{ route('invoices.createNew') }}" class="btn btn-primary">
                         Create Invoice
-                    </button>
+                    </a>
                 </div>
-
                 <div class="card-body">
                     <!-- Tab Navigation -->
                     <ul class="nav nav-tabs mb-3" id="invoiceTabs" role="tablist">
@@ -86,6 +86,7 @@
 
                     <!-- Tab Content -->
                     <div class="tab-content" id="invoiceTabsContent">
+                        
                         <!-- Active Invoices Tab -->
                         <div class="tab-pane fade show active" id="active-invoices" role="tabpanel" aria-labelledby="active-invoices-tab">
                                 <div class="row mb-3">
@@ -95,6 +96,7 @@
                                             <input type="text" id="search" name="search" class="form-control" placeholder="Search invoices..." value="{{ request('search') }}">
                                             <button class="btn btn-outline-secondary" type="submit">Search</button>
                                         </div>
+                                        
                                     </form>
                                 </div>
                                 <div class="col-md-3">
@@ -403,7 +405,7 @@
     </div>
 </div>
 <div id="invoiceIndex" style="display: none;">
-    @include('invoices.creation')
+    @yield('creationContent')
 </div>
 <!-- PDF Viewer Modal -->
 <div id="pdfViewerModal" class="modal fade" tabindex="-1">
@@ -442,7 +444,8 @@
         </div>
     </div>
 </div>-->
-
+ <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ asset('js/invoices.js') }}"></script>
 
 
 

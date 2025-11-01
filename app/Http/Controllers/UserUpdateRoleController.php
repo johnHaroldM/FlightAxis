@@ -13,31 +13,38 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 class UserUpdateRoleController extends Controller
 {
-    public function index(Request $request)
-    {
-        $search = $request->input('search');
-        
-        $usersQuery = User::with('role');
-        
-        // Apply search if provided
-        if ($search) {
-            $usersQuery->where(function($query) use ($search) {
-                $query->where('name', 'like', "%{$search}%")
-                      ->orWhere('email', 'like', "%{$search}%")
-                      ->orWhere('username', 'like', "%{$search}%");
+   public function index(Request $request)
+{
+    $search = $request->get('search');
+    $status = $request->get('status', 'all'); // Default to showing all users
+
+    $users = User::with('role')
+        ->when($search, function ($query, $search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('email', 'like', "%{$search}%")
+                  ->orWhere('username', 'like', "%{$search}%");
             });
-        }
-        
-        $users = $usersQuery->paginate(10);
-        $roles = Role::all();
-        
-        // Maintain search parameter in pagination links
-        if ($search) {
-            $users->appends(['search' => $search]);
-        }
-        
-        return view('UserUpdate.index', compact('users', 'roles', 'search'));
+        })
+        ->when($status !== 'all', function ($query) use ($status) {
+            $query->where('status', $status);
+        })
+        ->orderBy('name')
+        ->paginate(10); // Using 10 per page as in the first function
+
+    $roles = Role::all();
+
+    // Maintain search and status parameters in pagination links
+    if ($search || $status !== 'all') {
+        $users->appends([
+            'search' => $search,
+            'status' => $status,
+        ]);
     }
+
+    return view('UserUpdate.index', compact('users', 'roles', 'search', 'status'));
+}
+
 
     /**
      * Show the form for creating a new user.
@@ -190,4 +197,41 @@ public function store(Request $request)
             'password' => $password
         ]);
     }
+    
+public function toggleStatus(Request $request, User $user)
+{
+    // Prevent self-deactivation
+    if ($user->id === auth()->id()) {
+        return response()->json([
+            'success' => false,
+            'message' => 'You cannot deactivate your own account.'
+        ], 403);
+    }
+
+    // Log current status
+    \Log::info("Before toggle - User {$user->id} status: {$user->status}");
+
+    if ($user->isActive()) {
+        $user->deactivate(auth()->id());
+        $message = "User {$user->name} has been deactivated.";
+        $status = 'inactive';
+    } else {
+        $user->activate();
+        $message = "User {$user->name} has been activated.";
+        $status = 'active';
+    }
+
+    // Refresh the model to get updated data
+    $user->refresh();
+    
+    // Log after toggle
+    Log::info("After toggle - User {$user->id} status: {$user->status}");
+
+    return response()->json([
+        'success' => true,
+        'message' => $message,
+        'status' => $user->status, // Use the actual model status
+        'status_text' => ucfirst($user->status)
+    ]);
+}
 }

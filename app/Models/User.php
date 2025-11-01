@@ -8,69 +8,101 @@ use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
     protected $fillable = [
         'name',
-        'username', // Added username
+        'username',
         'email',
         'password',
-         'role_id', // Added role_id for mass assignment
+        'role_id',
+        'status', // Add status to fillable
     ];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var list<string>
-     */
     protected $hidden = [
         'password',
         'remember_token',
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'deactivated_at' => 'datetime', // Add cast for deactivated_at
         ];
     }
 
+    // Existing relationships...
     public function invoices()
     {
         return $this->hasMany(Invoice::class, 'user_id');
     }
 
     public function role()
-{
-    return $this->belongsTo(Role::class);
-}
+    {
+        return $this->belongsTo(Role::class);
+    }
 
-public function permissions()
-{
-    return $this->role ? $this->role->permissions : collect();
-}
+    // Add relationship for who deactivated the user
+    public function deactivatedBy()
+    {
+        return $this->belongsTo(User::class, 'deactivated_by');
+    }
 
-public function hasPermission($perm)
-{
-    return $this->permissions()->contains('name', $perm);
-}
+    // Existing permission methods...
+    public function permissions()
+    {
+        return $this->role ? $this->role->permissions : collect();
+    }
 
-public function isAdmin()
-{
-    return $this->role && $this->role->name === 'admin';
-}
+    public function hasPermission($perm)
+    {
+        return $this->permissions()->contains('name', $perm);
+    }
 
+    public function isAdmin()
+    {
+        return $this->role && $this->role->name === 'admin';
+    }
 
+    // New status methods
+    public function isActive()
+    {
+        return $this->status === 'active';
+    }
+
+    public function isInactive()
+    {
+        return $this->status === 'inactive';
+    }
+
+    public function deactivate($deactivatedBy = null)
+    {
+        $this->update([
+            'status' => 'inactive',
+            'deactivated_at' => now(),
+            'deactivated_by' => $deactivatedBy
+        ]);
+    }
+
+    public function activate()
+    {
+        $this->update([
+            'status' => 'active',
+            'deactivated_at' => null,
+            'deactivated_by' => null
+        ]);
+    }
+
+    // Scopes for filtering
+    public function scopeActive($query)
+    {
+        return $query->where('status', 'active');
+    }
+
+    public function scopeInactive($query)
+    {
+        return $query->where('status', 'inactive');
+    }
 }

@@ -3,10 +3,12 @@
 @section('content')
 <head>
     <meta charset="UTF-8">
+     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>User Management</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.10.0/font/bootstrap-icons.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
     <style>
         /* Clean Blue & White Theme */
         :root {
@@ -17,6 +19,9 @@
             --border-color: #e5e7eb;
             --text-gray: #6b7280;
             --text-dark: #374151;
+            --success-green: #10b981;
+            --danger-red: #ef4444;
+            --warning-orange: #f59e0b;
         }
         
         body {
@@ -106,6 +111,16 @@
             background-color: var(--lighter-blue);
         }
         
+        /* Inactive row styling */
+        .table tbody tr.inactive {
+            opacity: 0.6;
+            background-color: #f9fafb;
+        }
+        
+        .table tbody tr.inactive:hover {
+            background-color: #f3f4f6;
+        }
+        
         /* User Avatar */
         .user-avatar {
             width: 40px;
@@ -118,6 +133,31 @@
             justify-content: center;
             font-weight: 600;
             font-size: 0.875rem;
+            position: relative;
+        }
+        
+        .user-avatar.inactive {
+            background: #f3f4f6;
+            color: var(--text-gray);
+        }
+        
+        /* Status indicator for avatar */
+        .status-indicator {
+            position: absolute;
+            bottom: -2px;
+            right: -2px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: 2px solid white;
+        }
+        
+        .status-indicator.active {
+            background-color: var(--success-green);
+        }
+        
+        .status-indicator.inactive {
+            background-color: var(--text-gray);
         }
         
         /* Badges */
@@ -136,6 +176,16 @@
         .badge-light {
             background: var(--light-blue);
             color: var(--primary-blue);
+        }
+        
+        .badge-success {
+            background: #dcfce7;
+            color: #166534;
+        }
+        
+        .badge-secondary {
+            background: #f1f5f9;
+            color: var(--text-gray);
         }
         
         /* Buttons */
@@ -164,6 +214,31 @@
             border-color: var(--primary-blue);
         }
         
+        .btn-outline-success {
+            color: var(--success-green);
+            border-color: var(--success-green);
+            border-radius: 8px;
+            font-weight: 500;
+        }
+        
+        .btn-outline-success:hover {
+            background: var(--success-green);
+            border-color: var(--success-green);
+        }
+        
+        .btn-outline-secondary {
+            color: var(--text-gray);
+            border-color: var(--text-gray);
+            border-radius: 8px;
+            font-weight: 500;
+        }
+        
+        .btn-outline-secondary:hover {
+            background: var(--text-gray);
+            border-color: var(--text-gray);
+            color: white;
+        }
+        
         .btn-light {
             background: white;
             border-color: var(--border-color);
@@ -174,6 +249,13 @@
         .btn-light:hover {
             background: var(--lighter-blue);
             color: var(--primary-blue);
+        }
+        
+        .btn-warning {
+            background: var(--warning-orange);
+            border-color: var(--warning-orange);
+            color: white;
+            border-radius: 8px;
         }
         
         /* Form Controls */
@@ -203,6 +285,40 @@
         
         .search-input {
             padding-left: 2.5rem;
+        }
+        
+        /* Filter Pills */
+        .filter-pills {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+        
+        .filter-pill {
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            text-decoration: none;
+            font-size: 0.875rem;
+            font-weight: 500;
+            transition: all 0.2s ease;
+            border: 1px solid var(--border-color);
+            color: var(--text-gray);
+            background: white;
+        }
+        
+        .filter-pill.active {
+            background: var(--primary-blue);
+            color: white;
+            border-color: var(--primary-blue);
+        }
+        
+        .filter-pill:hover {
+            color: var(--primary-blue);
+            border-color: var(--primary-blue);
+        }
+        
+        .filter-pill.active:hover {
+            color: white;
         }
         
         /* Modal */
@@ -249,6 +365,11 @@
             color: var(--primary-blue);
         }
         
+        .alert-warning {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        
         /* Pagination */
         .page-link {
             color: var(--primary-blue);
@@ -274,14 +395,36 @@
         .shadow-sm {
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
         }
+        
+        /* Dropdown Menu */
+        .dropdown-menu {
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        
+        .dropdown-item {
+            padding: 0.5rem 1rem;
+            color: var(--text-dark);
+        }
+        
+        .dropdown-item:hover {
+            background-color: var(--lighter-blue);
+            color: var(--primary-blue);
+        }
+        
+        .dropdown-divider {
+            margin: 0.5rem 0;
+            border-color: var(--border-color);
+        }
+        .dropdown-menu {
+    z-index: 1050; /* Make sure dropdown is above other elements */
+}
     </style>
 </head>
 
 <body>
     <div class="container-fluid py-4">
-        <!-- Stats Row -->
-        
-
         <!-- Main Content -->
         <div class="row">
             <div class="col-12">
@@ -298,6 +441,7 @@
                             <div class="d-flex gap-3">
                                 <!-- Search -->
                                 <form class="d-flex" action="{{ route('users.index') }}" method="GET">
+                                    <input type="hidden" name="status" value="{{ $status ?? 'all' }}">
                                     <div class="search-container">
                                         <i class="bi bi-search search-icon"></i>
                                         <input type="text" name="search" class="form-control search-input" 
@@ -318,6 +462,24 @@
                     </div>
 
                     <div class="card-body p-0">
+                        <!-- Status Filters -->
+                        <div class="p-4 border-bottom">
+                            <div class="filter-pills">
+                                <a href="{{ route('users.index', ['search' => $search ?? '']) }}" 
+                                   class="filter-pill {{ (!isset($status) || $status === 'all') ? 'active' : '' }}">
+                                    <i class="bi bi-people me-1"></i>All Users
+                                </a>
+                                <a href="{{ route('users.index', ['status' => 'active', 'search' => $search ?? '']) }}" 
+                                   class="filter-pill {{ $status === 'active' ? 'active' : '' }}">
+                                    <i class="bi bi-check-circle me-1"></i>Active
+                                </a>
+                                <a href="{{ route('users.index', ['status' => 'inactive', 'search' => $search ?? '']) }}" 
+                                   class="filter-pill {{ $status === 'inactive' ? 'active' : '' }}">
+                                    <i class="bi bi-pause-circle me-1"></i>Inactive
+                                </a>
+                            </div>
+                        </div>
+
                         <!-- Status Message -->
                         <div id="statusMessage" class="alert d-none m-4"></div>
 
@@ -330,23 +492,30 @@
                                         <th width="10%">User</th>
                                         <th>Name</th>
                                         <th>Email</th>
-                                        <th width="15%">Role</th>
-                                        <th width="20%">Actions</th>
+                                        <th width="12%">Role</th>
+                                        <th width="10%">Status</th>
+                                        <th width="25%">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @forelse ($users as $index => $user)
-                                    <tr id="user-row-{{ $user->id }}">
+                                    <tr id="user-row-{{ $user->id }}" class="{{ $user->isInactive() ? 'inactive' : '' }}">
                                         <td>{{ $users->firstItem() + $index }}</td>
                                         <td>
-                                            <div class="user-avatar">
+                                            <div class="user-avatar {{ $user->isInactive() ? 'inactive' : '' }}">
                                                 {{ strtoupper(substr($user->name, 0, 2)) }}
+                                                <div class="status-indicator {{ $user->status }}"></div>
                                             </div>
                                         </td>
                                         <td>
                                             <a href="{{ route('users.activities', $user->id) }}" 
-                                               class="text-decoration-none fw-medium">
+                                               class="text-decoration-none fw-medium {{ $user->isInactive() ? 'text-muted' : '' }}">
                                                 {{ $user->name }}
+                                                @if($user->isInactive())
+                                                    <small class="text-muted d-block">
+                                                        Deactivated {{ $user->deactivated_at?->diffForHumans() }}
+                                                    </small>
+                                                @endif
                                             </a>
                                         </td>
                                         <td class="text-muted">{{ $user->email }}</td>
@@ -360,22 +529,65 @@
                                             </span>
                                         </td>
                                         <td>
-                                            <div class="d-flex gap-2">
-                                                <a href="{{ route('users.activities', $user->id) }}" 
-                                                   class="btn btn-outline-primary btn-sm">
-                                                    <i class="bi bi-activity me-1"></i>Activity
-                                                </a>
-                                                <button class="btn btn-primary btn-sm edit-role-btn"
-                                                        data-user-id="{{ $user->id }}" 
-                                                        data-user-name="{{ $user->name }}">
-                                                    <i class="bi bi-pencil me-1"></i>Edit Role
-                                                </button>
-                                            </div>
+                                            <span class="badge {{ $user->isActive() ? 'badge-success' : 'badge-secondary' }}" 
+                                                  id="status-badge-{{ $user->id }}">
+                                                @if($user->isActive())
+                                                    <i class="bi bi-check-circle me-1"></i>Active
+                                                @else
+                                                    <i class="bi bi-pause-circle me-1"></i>Inactive
+                                                @endif
+                                            </span>
                                         </td>
+                                        <td>
+    <div class="d-flex gap-2">
+        <a href="{{ route('users.activities', $user->id) }}" 
+           class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-activity me-1"></i>Activity
+        </a>
+        
+        <!-- Dropdown for more actions -->
+        <div class="dropdown">
+            <button class="btn btn-light btn-sm" 
+                    type="button" 
+                    id="dropdownMenuButton-{{ $user->id }}"
+                    data-bs-toggle="dropdown" 
+                    data-bs-auto-close="true"
+                    aria-expanded="false">
+                <i class="bi bi-three-dots-vertical"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdownMenuButton-{{ $user->id }}">
+                <li>
+                    <a class="dropdown-item edit-role-btn" href="#"
+                       data-user-id="{{ $user->id }}" 
+                       data-user-name="{{ $user->name }}">
+                        <i class="bi bi-pencil me-2"></i>Edit Role
+                    </a>
+                </li>
+                
+                @if($user->id !== auth()->id())
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <a class="dropdown-item toggle-status-btn {{ $user->isActive() ? 'text-warning' : 'text-success' }}" 
+                           href="#"
+                           data-user-id="{{ $user->id }}"
+                           data-user-name="{{ $user->name }}"
+                           data-current-status="{{ $user->status }}">
+                            @if($user->isActive())
+                                <i class="bi bi-pause-circle me-2"></i>Deactivate User
+                            @else
+                                <i class="bi bi-play-circle me-2"></i>Activate User
+                            @endif
+                        </a>
+                    </li>
+                @endif
+            </ul>
+        </div>
+    </div>
+</td>
                                     </tr>
                                     @empty
                                     <tr>
-                                        <td colspan="6" class="text-center py-5">
+                                        <td colspan="7" class="text-center py-5">
                                             <div class="alert alert-info border-0 shadow-sm">
                                                 <i class="bi bi-info-circle me-2"></i>
                                                 No users found. {{ isset($search) && $search ? 'Try a different search term.' : '' }}
@@ -390,7 +602,7 @@
                         <!-- Pagination -->
                         @if($users->hasPages())
                         <div class="d-flex justify-content-center py-4">
-                            {{ $users->links() }}
+                            {{ $users->appends(['search' => $search, 'status' => $status])->links() }}
                         </div>
                         @endif
                     </div>
@@ -438,14 +650,51 @@
         </div>
     </div>
 
+    <!-- Status Confirmation Modal -->
+    <div class="modal fade" id="statusModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="statusModalTitle">
+                        <i class="bi bi-exclamation-triangle me-2"></i>Confirm Action
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <div class="user-avatar mx-auto mb-3" style="width: 60px; height: 60px; font-size: 1.5rem;" id="statusModalUserAvatar">
+                        JD
+                    </div>
+                    <h5 id="statusModalUserName" class="mb-3">John Doe</h5>
+                    <p id="statusModalMessage" class="text-muted mb-4">
+                        Are you sure you want to deactivate this user?
+                    </p>
+                    
+                    <div class="alert alert-warning" id="deactivateWarning" style="display: none;">
+                        <i class="bi bi-exclamation-triangle me-2"></i>
+                        <strong>Warning:</strong> This user will be logged out immediately and won't be able to access the system until reactivated.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-warning" id="confirmStatusToggle">
+                        <i class="bi bi-check-lg me-1"></i>Confirm
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     @push('scripts')
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const roleModal = new bootstrap.Modal(document.getElementById('roleModal'));
+            const statusModal = new bootstrap.Modal(document.getElementById('statusModal'));
             const roleUpdateForm = document.getElementById('roleUpdateForm');
             const statusMessage = document.getElementById('statusMessage');
             
+            let currentUserForStatusToggle = null;
+               let isProcessing = false; // Add flag to prevent multiple clicks
             // Edit role button handlers
             document.querySelectorAll('.edit-role-btn').forEach(button => {
                 button.addEventListener('click', function() {
@@ -460,54 +709,286 @@
                 });
             });
             
-            // Form submission
-            roleUpdateForm.addEventListener('submit', function(e) {
-                e.preventDefault();
-                
-                const userId = document.getElementById('userId').value;
-                const roleId = document.getElementById('roleSelect').value;
-                const submitButton = this.querySelector('button[type="submit"]');
-                
-                // Loading state
-                const originalText = submitButton.innerHTML;
-                submitButton.disabled = true;
-                submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Updating...';
-                
-                fetch(`/users/${userId}/role`, {
-                    method: 'PATCH',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                        'Accept': 'application/json'
-                    },
-                    body: JSON.stringify({ role_id: roleId })
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        // Update badge
-                        const badge = document.getElementById(`role-badge-${userId}`);
-                        badge.textContent = data.role_name;
-                        badge.className = `badge ${data.role_name.toLowerCase().includes('admin') ? 'badge-primary' : 'badge-light'}`;
-                        
-                        // Show success message
-                        statusMessage.textContent = '✅ ' + data.message;
-                        statusMessage.className = 'alert alert-success m-4';
-                        
-                        setTimeout(() => statusMessage.classList.add('d-none'), 3000);
-                        roleModal.hide();
+            // Status toggle button handlers
+            document.querySelectorAll('.toggle-status-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const userId = this.dataset.userId;
+                    const userName = this.dataset.userName;
+                    const currentStatus = this.dataset.currentStatus;
+                    const isActive = currentStatus === 'active';
+                    
+                    currentUserForStatusToggle = {
+                        id: userId,
+                        name: userName,
+                        currentStatus: currentStatus
+                    };
+                    
+                    // Update modal content
+                    document.getElementById('statusModalUserName').textContent = userName;
+                    document.getElementById('statusModalUserAvatar').textContent = userName.substring(0, 2).toUpperCase();
+                    
+                    const modalTitle = document.getElementById('statusModalTitle');
+                    const modalMessage = document.getElementById('statusModalMessage');
+                    const confirmButton = document.getElementById('confirmStatusToggle');
+                    const deactivateWarning = document.getElementById('deactivateWarning');
+                    
+                    if (isActive) {
+                        modalTitle.innerHTML = '<i class="bi bi-pause-circle me-2"></i>Deactivate User';
+                        modalMessage.textContent = `Are you sure you want to deactivate ${userName}?`;
+                        confirmButton.innerHTML = '<i class="bi bi-pause-circle me-1"></i>Deactivate';
+                        confirmButton.className = 'btn btn-warning';
+                        deactivateWarning.style.display = 'block';
+                    } else {
+                        modalTitle.innerHTML = '<i class="bi bi-play-circle me-2"></i>Activate User';
+                        modalMessage.textContent = `Are you sure you want to activate ${userName}?`;
+                        confirmButton.innerHTML = '<i class="bi bi-play-circle me-1"></i>Activate';
+                        confirmButton.className = 'btn btn-success';
+                        deactivateWarning.style.display = 'none';
                     }
-                })
-                .catch(error => {
-                    statusMessage.textContent = '❌ An error occurred while updating the role.';
-                    statusMessage.className = 'alert alert-danger m-4';
-                })
-                .finally(() => {
-                    submitButton.disabled = false;
-                    submitButton.innerHTML = originalText;
+                    
+                    statusModal.show();
                 });
             });
+            
+            // Confirm status toggle
+            document.getElementById('confirmStatusToggle').addEventListener('click', function() {
+        if (!currentUserForStatusToggle || isProcessing) {
+            console.log('Blocked: no user or already processing'); // Debug log
+            return;
+        }
+        
+        isProcessing = true; // Set flag to prevent multiple clicks
+        const button = this;
+        const originalText = button.innerHTML;
+        
+        console.log('Processing toggle for:', currentUserForStatusToggle); // Debug log
+        
+        // Loading state
+        button.disabled = true;
+        button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Processing...';
+        
+        fetch(`/users/${currentUserForStatusToggle.id}/toggle-status`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                'Accept': 'application/json'
+            }
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            console.log('Server response:', data); // Debug log
+            
+            if (data.success) {
+                const userId = currentUserForStatusToggle.id;
+                const statusBadge = document.getElementById(`status-badge-${userId}`);
+                const userRow = document.getElementById(`user-row-${userId}`);
+                const userAvatar = userRow.querySelector('.user-avatar');
+                const statusIndicator = userRow.querySelector('.status-indicator');
+                const dropdownButton = userRow.querySelector('.toggle-status-btn');
+                
+                // Update UI based on the RESPONSE status, not the previous status
+                if (data.status === 'active') {
+                    // User is now ACTIVE
+                    statusBadge.innerHTML = '<i class="bi bi-check-circle me-1"></i>Active';
+                    statusBadge.className = 'badge badge-success';
+                    userRow.classList.remove('inactive');
+                    userAvatar.classList.remove('inactive');
+                    statusIndicator.classList.remove('inactive');
+                    statusIndicator.classList.add('active');
+                    
+                    // Button should now show "Deactivate" since user is active
+                    dropdownButton.innerHTML = '<i class="bi bi-pause-circle me-2"></i>Deactivate User';
+                    dropdownButton.className = 'dropdown-item toggle-status-btn text-warning';
+                } else {
+                    // User is now INACTIVE
+                    statusBadge.innerHTML = '<i class="bi bi-pause-circle me-1"></i>Inactive';
+                    statusBadge.className = 'badge badge-secondary';
+                    userRow.classList.add('inactive');
+                    userAvatar.classList.add('inactive');
+                    statusIndicator.classList.remove('active');
+                    statusIndicator.classList.add('inactive');
+                    
+                    // Button should now show "Activate" since user is inactive
+                    dropdownButton.innerHTML = '<i class="bi bi-play-circle me-2"></i>Activate User';
+                    dropdownButton.className = 'dropdown-item toggle-status-btn text-success';
+                }
+                
+                // IMPORTANT: Update the data attribute with the NEW status
+                dropdownButton.dataset.currentStatus = data.status;
+                
+                // Show success message
+                statusMessage.textContent = '✅ ' + data.message;
+                statusMessage.className = 'alert alert-success m-4';
+                statusMessage.classList.remove('d-none');
+                
+                setTimeout(() => statusMessage.classList.add('d-none'), 5000);
+                statusModal.hide();
+            } else {
+                throw new Error(data.message || 'An error occurred');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            statusMessage.textContent = '❌ ' + (error.message || 'An error occurred while updating the user status.');
+            statusMessage.className = 'alert alert-danger m-4';
+            statusMessage.classList.remove('d-none');
+            
+            setTimeout(() => statusMessage.classList.add('d-none'), 5000);
+        })
+        .finally(() => {
+            button.disabled = false;
+            button.innerHTML = originalText;
+            currentUserForStatusToggle = null;
+            isProcessing = false; // Reset flag
         });
+    });
+            
+            // Role update form submission
+            roleUpdateForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const userId = document.getElementById('userId').value;
+        const roleId = document.getElementById('roleSelect').value;
+        const submitButton = this.querySelector('button[type="submit"]');
+        
+        // Loading state
+        const originalText = submitButton.innerHTML;
+        submitButton.disabled = true;
+        submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Updating...';
+        
+        fetch(`/users/${userId}/role`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ role_id: roleId })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Update badge
+                const badge = document.getElementById(`role-badge-${userId}`);
+                badge.textContent = data.role_name;
+                badge.className = `badge ${data.role_name.toLowerCase().includes('admin') ? 'badge-primary' : 'badge-light'}`;
+                
+                // Show success message
+                statusMessage.textContent = '✅ ' + data.message;
+                statusMessage.className = 'alert alert-success m-4';
+                statusMessage.classList.remove('d-none');
+                
+                setTimeout(() => statusMessage.classList.add('d-none'), 3000);
+                roleModal.hide();
+            } else {
+                throw new Error(data.message || 'An error occurred');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            statusMessage.textContent = '❌ ' + (error.message || 'An error occurred while updating the role.');
+            statusMessage.className = 'alert alert-danger m-4';
+            statusMessage.classList.remove('d-none');
+            
+            setTimeout(() => statusMessage.classList.add('d-none'), 3000);
+        })
+        .finally(() => {
+            submitButton.disabled = false;
+            submitButton.innerHTML = originalText;
+        });
+    });
+            
+            // Auto-hide alerts after 5 seconds
+            setTimeout(() => {
+                const alerts = document.querySelectorAll('.alert:not(.d-none)');
+                alerts.forEach(alert => alert.classList.add('d-none'));
+            }, 5000);
+        });
+        document.addEventListener('DOMContentLoaded', function() {
+    const roleModal = new bootstrap.Modal(document.getElementById('roleModal'));
+    const statusModal = new bootstrap.Modal(document.getElementById('statusModal'));
+    const roleUpdateForm = document.getElementById('roleUpdateForm');
+    const statusMessage = document.getElementById('statusMessage');
+    
+    let currentUserForStatusToggle = null;
+    
+    // Use event delegation for dynamically added elements
+    document.addEventListener('click', function(e) {
+        // Prevent default for all our custom buttons
+        const editRoleBtn = e.target.closest('.edit-role-btn');
+        const toggleStatusBtn = e.target.closest('.toggle-status-btn');
+        
+        if (editRoleBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            
+            const userId = editRoleBtn.dataset.userId;
+            const userName = editRoleBtn.dataset.userName;
+            
+            document.getElementById('userId').value = userId;
+            document.getElementById('modalUserName').textContent = userName;
+            document.getElementById('modalUserAvatar').textContent = userName.substring(0, 2).toUpperCase();
+            
+            roleModal.show();
+            return;
+        }
+        
+        if (toggleStatusBtn && !isProcessing) {
+            e.preventDefault();
+            e.stopPropagation();
+            
+            const userId = toggleStatusBtn.dataset.userId;
+            const userName = toggleStatusBtn.dataset.userName;
+            const currentStatus = toggleStatusBtn.dataset.currentStatus;
+            const isActive = currentStatus === 'active';
+            
+            console.log('Toggle clicked:', { userId, userName, currentStatus, isActive }); // Debug log
+            
+            currentUserForStatusToggle = {
+                id: userId,
+                name: userName,
+                currentStatus: currentStatus,
+                isActive: isActive
+            };
+            
+            // Update modal content
+            document.getElementById('statusModalUserName').textContent = userName;
+            document.getElementById('statusModalUserAvatar').textContent = userName.substring(0, 2).toUpperCase();
+            
+            const modalTitle = document.getElementById('statusModalTitle');
+            const modalMessage = document.getElementById('statusModalMessage');
+            const confirmButton = document.getElementById('confirmStatusToggle');
+            const deactivateWarning = document.getElementById('deactivateWarning');
+            
+            if (isActive) {
+                modalTitle.innerHTML = '<i class="bi bi-pause-circle me-2"></i>Deactivate User';
+                modalMessage.textContent = `Are you sure you want to deactivate ${userName}?`;
+                confirmButton.innerHTML = '<i class="bi bi-pause-circle me-1"></i>Deactivate';
+                confirmButton.className = 'btn btn-warning';
+                deactivateWarning.style.display = 'block';
+            } else {
+                modalTitle.innerHTML = '<i class="bi bi-play-circle me-2"></i>Activate User';
+                modalMessage.textContent = `Are you sure you want to activate ${userName}?`;
+                confirmButton.innerHTML = '<i class="bi bi-play-circle me-1"></i>Activate';
+                confirmButton.className = 'btn btn-success';
+                deactivateWarning.style.display = 'none';
+            }
+            
+            statusModal.show();
+            return;
+        }
+    });
+    
+    // Confirm status toggle
+    
+});
+
     </script>
     @endpush
 @endsection

@@ -32,7 +32,7 @@ export default function InvoiceDashboard() {
   });
   const [timeframeFilter, setTimeframeFilter] = useState('year');
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-
+const [dropdownOpen, setDropdownOpen] = useState(false);
   // Update time every second
   useEffect(() => {
     const timer = setInterval(() => {
@@ -133,7 +133,28 @@ export default function InvoiceDashboard() {
   const refreshData = () => {
     fetchDashboardData();
   };
-  
+const fetchRevenueData = async (year) => {
+  setLoading(true);
+  try {
+    const response = await fetch(`/dashboard/revenue?year=${year}&timeframe=year`);
+    const data = await response.json();
+    setRevenueData(data.monthly_data || []);
+  } catch (error) {
+    console.error('Error fetching revenue data:', error);
+    setRevenueData([]);
+  } finally {
+    setLoading(false);
+  }
+};
+
+const handleYearChange = (year) => {
+  setSelectedYear(year);
+  fetchRevenueData(year);
+};
+// Load data on component mount
+useEffect(() => {
+  fetchRevenueData(selectedYear);
+}, []);
   const handleTimeframeChange = (timeframe) => {
     // Map frontend friendly names to backend expected values
     const timeframeMapping = {
@@ -164,9 +185,7 @@ export default function InvoiceDashboard() {
     showToast(errorMessage);
   };
   
-  const handleYearChange = (year) => {
-    setSelectedYear(year);
-  };
+  
 
   const [showToastMessage, setShowToastMessage] = useState('');
   
@@ -273,11 +292,14 @@ export default function InvoiceDashboard() {
   };
 
   // Get available years for filter based on data
-  const getAvailableYears = () => {
-    const currentYear = new Date().getFullYear();
-    // Return last 3 years for selection
-    return [currentYear, currentYear-1, currentYear-2];
-  };
+ const getAvailableYears = () => {
+  const currentYear = new Date().getFullYear();
+  const years = [];
+  for (let i = currentYear; i >= currentYear - 5; i--) {
+    years.push(i);
+  }
+  return years;
+};
 
   // Card header with navigation
   const SectionHeader = ({ title, onViewMore }) => (
@@ -464,20 +486,21 @@ export default function InvoiceDashboard() {
                     <div className="dropdown">
                       <button className="btn btn-sm btn-outline-primary dropdown-toggle" 
                               type="button" 
-                              id="yearDropdown" 
-                              data-bs-toggle="dropdown" 
-                              aria-expanded="false"
-                              onClick={(e) => e.stopPropagation()}>
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDropdownOpen(!dropdownOpen);
+                              }}>
                         {selectedYear}
                       </button>
-                      <ul className="dropdown-menu" aria-labelledby="yearDropdown">
+                      <ul className={`dropdown-menu ${dropdownOpen ? 'show' : ''}`}>
                         {getAvailableYears().map(year => (
                           <li key={year}>
                             <button 
-                              className="dropdown-item" 
+                              className={`dropdown-item ${selectedYear === year ? 'active' : ''}`}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleYearChange(year);
+                                setDropdownOpen(false);
                               }}
                             >
                               {year}
@@ -495,7 +518,14 @@ export default function InvoiceDashboard() {
                     </div>
                   </div>
                 </div>
-                {revenueData.length > 0 ? (
+                
+                {isLoading ? (
+                  <div className="d-flex justify-content-center align-items-center h-100">
+                    <div className="spinner-border text-primary" role="status">
+                      <span className="visually-hidden">Loading...</span>
+                    </div>
+                  </div>
+                ) : revenueData.length > 0 ? (
                   <ResponsiveContainer width="100%" height={300}>
                     <LineChart data={revenueData}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -503,17 +533,17 @@ export default function InvoiceDashboard() {
                       <YAxis 
                         tickFormatter={(value) => `$${value/1000}k`}
                       />
-                     <Tooltip 
-                          formatter={(value, name) => {
-                            const formatters = {
-                              'revenue': [`$${value.toLocaleString()}`, 'Revenue'],
-                              'net': [`$${value.toLocaleString()}`, 'Net Profit'],
-                              'total_expenses': [`$${value.toLocaleString()}`, 'Total Expenses']
-                            };
-                            return formatters[name] || [`$${value.toLocaleString()}`, name];
-                          }}
-                          labelFormatter={(label) => `Month: ${label}`}
-                        />
+                      <Tooltip 
+                        formatter={(value, name) => {
+                          const formatters = {
+                            'revenue': [`$${value.toLocaleString()}`, 'Revenue'],
+                            'net': [`$${value.toLocaleString()}`, 'Net Profit'],
+                            'total_expenses': [`$${value.toLocaleString()}`, 'Total Expenses']
+                          };
+                          return formatters[name] || [`$${value.toLocaleString()}`, name];
+                        }}
+                        labelFormatter={(label) => `Month: ${label}`}
+                      />
                       <Legend />
                       <Line 
                         type="monotone" 
@@ -527,7 +557,7 @@ export default function InvoiceDashboard() {
                   </ResponsiveContainer>
                 ) : (
                   <div className="d-flex justify-content-center align-items-center h-100">
-                    <p className="text-muted">No revenue data available for the selected period</p>
+                    <p className="text-muted">No revenue data available for {selectedYear}</p>
                   </div>
                 )}
               </div>
@@ -538,6 +568,7 @@ export default function InvoiceDashboard() {
               </div>
             </div>
           </div>
+
           
           {/* Services Breakdown */}
           <div className="col-lg-6">
@@ -650,7 +681,8 @@ export default function InvoiceDashboard() {
           {/* Client Leaderboard */}
           <div className="col-lg-6">
             <div className="card shadow-sm h-100 cursor-pointer hover-shadow" 
-                 onClick={() => navigateToSection('Client Leaderboard')}
+                onClick={() => window.location.href = '/client-leaderboard'}
+
                  style={{transition: 'all 0.2s ease'}}>
               <div className="card-body">
                 <SectionHeader 
@@ -702,7 +734,7 @@ export default function InvoiceDashboard() {
           {/* Recent Invoices & Real-time Tracking */}
           <div className="col-lg-6">
             <div className="card shadow-sm h-100 cursor-pointer hover-shadow" 
-                 onClick={() => navigateToSection('Real-time Invoice Tracking')}
+            
                  style={{transition: 'all 0.2s ease'}}>
               <div className="card-body">
                 <div className="d-flex justify-content-between align-items-center mb-3">
@@ -715,15 +747,7 @@ export default function InvoiceDashboard() {
                             style={{width: '8px', height: '8px'}}></span>
                     </div>
                   </div>
-                  <button 
-                    className="btn btn-outline-primary btn-sm d-flex align-items-center" 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigateToSection('Real-time Invoice Tracking');
-                    }}
-                  >
-                    View All <ChevronRight size={16} className="ms-1" />
-                  </button>
+                  
                 </div>
                 {recentInvoices.length > 0 ? (
                   <div style={{maxHeight: '240px', overflowY: 'auto'}}>
@@ -790,11 +814,7 @@ export default function InvoiceDashboard() {
                   )}
                 </div>
               </div>
-              <div className="card-footer bg-transparent text-center text-primary">
-                <small className="d-flex align-items-center justify-content-center">
-                  Click to view all invoice tracking details <ArrowRight size={14} className="ms-1" />
-                </small>
-              </div>
+             
             </div>
           </div>
         </div>

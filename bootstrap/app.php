@@ -12,9 +12,16 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Register middleware aliases
         $middleware->alias([
-            'admin' => AdminMiddleware::class,
-            'permission' => CheckPermission::class,
+            'admin' => \App\Http\Middleware\AdminMiddleware::class,
+            'permission' => \App\Http\Middleware\CheckPermission::class,
+        ]);
+
+        // Add global middleware for web routes
+        $middleware->web(append: [
+            \App\Http\Middleware\CheckUserStatus::class,
+             \App\Http\Middleware\SecurityHeaders::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

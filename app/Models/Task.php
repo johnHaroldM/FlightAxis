@@ -4,10 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Task extends Model
 {
-    use HasFactory;
+   use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'title',
@@ -22,6 +23,7 @@ class Task extends Model
         'due_date' => 'date',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
+         'deleted_at' => 'datetime', // ✅ add this line
     ];
     /**
      * Get the invoices associated with the task.

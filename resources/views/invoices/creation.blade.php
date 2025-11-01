@@ -1,3 +1,6 @@
+@extends('layouts.app')
+
+@section('content')
 <head>
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <style>
@@ -274,7 +277,7 @@
     </style>
 </head>
 <body>
-    <div class="container">
+   <div class="container">
         <div class="mt-4">
             <a href="{{ route('invoices.index') }}" class="btn btn-secondary">
                 <i class="bi bi-arrow-left me-1"></i> Back to Invoices
@@ -289,8 +292,13 @@
               <!-- Company Header - Now Dynamic Based on Selection -->
             <div class="company-header text-center">
                 <h3 id="company_name">
-                    {{ isset($invoice) && $invoice->companyAddress ? $invoice->companyAddress->address_name : 'FLIGHT AXIS' }}
+                    @if (!$isDraft && isset($invoice->companyAddress))
+                        {{ $invoice->companyAddress->address_name }}
+                    @else
+                        FLIGHT AXIS
+                    @endif
                 </h3>
+
                 <div class="col-12">
                         <label for="company_address_id" class="form-label fw-bold">SELECT COMPANY ADDRESS:</label>
                         <select class="form-select" id="company_address_id" name="company_address_id" required>
@@ -299,7 +307,8 @@
                                 <option value="{{ $address->id }}"
                                     data-address-name="{{ $address->address_name }}"
                                     data-full-address="{{ $address->building_no }}, {{ $address->street }}, {{ $address->city }}, {{ $address->region }} {{ $address->postal_code }}, {{ $address->country }}"
-                                    {{ (isset($invoice) && $invoice->company_address_id == $address->id) ? 'selected' : '' }}>
+                                    {{ (isset($invoice) && isset($invoice->company_address_id) && $invoice->company_address_id == $address->id) ? 'selected' : '' }}>
+                                    
                                     {{ $address->address_name }} - 
                                     {{ Str::limit($address->building_no . ', ' . $address->street . ', ' . $address->city . ', ' . $address->region, 50) }}
                                 </option>
@@ -320,9 +329,14 @@
                                 <label for="client_id" class="form-label">Select Client</label>
                                 <select class="form-select" id="client_id" name="client_id" required>
                                     <option value="">Select Client</option>
-                                    @foreach($clients as $client)
-                                        <option value="{{ $client->id }}" 
-                                            {{ (isset($receipt) && $receipt->client_id == $client->id) || (isset($invoice) && $invoice->client_id == $client->id) ? 'selected' : '' }}>
+                                   @foreach($clients as $client)
+                                        <option value="{{ $client->id }}"
+                                            {{ 
+                                                (isset($receipt) && isset($receipt->client_id) && $receipt->client_id == $client->id) ||
+                                                (isset($invoice) && isset($invoice->client_id) && $invoice->client_id == $client->id)
+                                                    ? 'selected' 
+                                                    : '' 
+                                            }}>
                                             {{ $client->client_name }}
                                         </option>
                                     @endforeach
@@ -331,8 +345,22 @@
                             </div>
                             <div id="client_info">
                                 <div class="mb-2">
-                                    <strong id="client_name">{{ isset($receipt) && $receipt->client ? $receipt->client->client_name : (isset($invoice) && $invoice->client ? $invoice->client->client_name : '') }}</strong>
-                                </div>
+                                <strong id="client_name">
+                                    @if (isset($receipt) && isset($receipt->client))
+                                        {{ $receipt->client->client_name }}
+                                    @elseif (isset($invoice))
+                                        @if (is_object($invoice) && isset($invoice->client))
+                                            {{ is_object($invoice->client) ? $invoice->client->client_name : $invoice->client }}
+                                        @elseif (isset($invoice->client_id))
+                                            @php
+                                                $clientName = \App\Models\Client::find($invoice->client_id)?->client_name;
+                                            @endphp
+                                            {{ $clientName }}
+                                        @endif
+                                    @endif
+                                </strong>
+                            </div>
+
                                 <div id="client_address">
                                 @php
                                     $client = $receipt->client ?? $invoice->client ?? null;
@@ -375,7 +403,8 @@
                             <div class="mb-3">
                                 <label for="special_mention" class="form-label">Special Mention</label>
                                 <input type="text" class="form-control" id="special_mention" name="special_mention"
-                                    value="{{ isset($invoice) ? $invoice->special_mention : '' }}"
+                                  value="{{ optional($invoice)->special_mention }}"
+
                                     placeholder="Enter any special notes or mentions">
                             </div>
                         </div>
@@ -540,6 +569,49 @@
                     </div>
                 </div>
 
+                <!-- VAT Checkbox Section -->
+                <div class="row mb-3">
+                    <div class="col-md-6"></div>
+                    <div class="col-md-6">
+                        <div class="form-check">
+                           <input class="form-check-input" type="checkbox" id="include_vat" name="include_vat" value="1" 
+    {{ ($receipt?->include_vat ?? false) || ($invoice?->include_vat ?? false) ? 'checked' : '' }}>
+
+                            <label class="form-check-label fw-bold" for="include_vat">
+                                Include VAT (12%)
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Subtotal and VAT Display -->
+                <div class="row mb-2">
+                    <div class="col-md-6"></div>
+                    <div class="col-md-6">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="subtotal-label">SUBTOTAL:</span>
+                            <div class="input-group w-50">
+                                <span class="input-group-text" id="subtotal_currency">
+                                    {{ isset($receipt) ? $receipt->currency : ($invoice->currency ?? 'USD') }}
+                                </span>
+                                <input type="number" step="0.01" class="form-control" id="subtotal" name="subtotal" 
+                                    value="{{ isset($receipt) ? $receipt->subtotal : ($invoice->subtotal ?? '0.00') }}" readonly>
+                            </div>
+                        </div>
+                        
+                        <div class="d-flex justify-content-between align-items-center mb-2" id="vat_display" style="display: none;">
+                            <span class="vat-label">VAT (12%):</span>
+                            <div class="input-group w-50">
+                                <span class="input-group-text" id="vat_currency">
+                                    {{ isset($receipt) ? $receipt->currency : ($invoice->currency ?? 'USD') }}
+                                </span>
+                                <input type="number" step="0.01" class="form-control" id="vat_amount" name="vat_amount" 
+                                    value="{{ isset($receipt) ? $receipt->vat_amount : ($invoice->vat_amount ?? '0.00') }}" readonly>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Grand Total Section -->
                 <div class="row mb-4">
                     <div class="col-md-6"></div>
@@ -665,473 +737,548 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.2.3/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ asset('js/invoices.js') }}"></script>
 
-    <script>
-        document.addEventListener("DOMContentLoaded", function() {
-        const companyAddressSelect = document.getElementById("company_address_id");
+<script>
+    /**
+ * Invoice and Receipt Management System
+ * Refactored for better maintainability and organization with integrated VAT calculation
+ */
 
-        // Check if the invoice already has a selected address to populate the company header
-        const selectedOption = companyAddressSelect.querySelector('option:checked');
-        if (selectedOption) {
-            updateCompanyHeader(selectedOption);
+// Combined Invoice and Receipt Manager with Draft functionality and VAT
+class InvoiceManager {
+    constructor(options = {}) {
+        // Draft functionality properties
+        this.draftId = options.draftId || window.draftId || null;
+        this.isDraft = options.isDraft || window.isDraft || false;
+        this.autoSaveInterval = null;
+        this.hasUnsavedChanges = false;
+        
+        // Receipt functionality properties
+        this.isAddingRow = false;
+        this.receiptData = window.receiptData || null;
+        
+        this.init();
+    }
+
+    init() {
+        this.initializeEventListeners();
+        this.loadCurrencies();
+        this.setupValidation();
+        
+        // Initialize draft features if needed
+        if (this.isDraft && this.draftId) {
+            this.initializeDraftFeatures();
         }
-
-        // Add event listener for when the user selects a new address
-        companyAddressSelect.addEventListener("change", function() {
-            const selectedOption = companyAddressSelect.options[companyAddressSelect.selectedIndex];
-            updateCompanyHeader(selectedOption);
-        });
-
-        // Update the company header with the selected address information
-        function updateCompanyHeader(option) {
-            const addressName = option.getAttribute("data-address-name");
-            const fullAddress = option.getAttribute("data-full-address");
-
-            // Set company name
-            document.getElementById("company_name").innerText = addressName ? addressName : 'FLIGHT AXIS';
-
-            // Set company description (building number, street, city, region)
-            const addressParts = fullAddress.split(',');
-            const description = addressParts.slice(0, 4).join(', ') || 'Document Processing and Air Transport Services';
-            document.getElementById("company_description").innerText = description;
-
-            // Set full company address
-            const fullAddressText = fullAddress || '3F RM 310-A Pair PKGSS Center Ninoy Aquino Ave. NAIA Compound Brg 198, Pasay City 1300 Philippines';
-            document.getElementById("company_address").innerText = fullAddressText;
+        
+        // Initialize on DOM ready
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => this.initializeUI());
+        } else {
+            this.initializeUI();
         }
-    });
+    }
+
+    // ===== DRAFT FUNCTIONALITY =====
+    initializeDraftFeatures() {
+        this.startAutoSave();
+        this.trackChanges();
+        this.handlePageUnload();
+        this.setupDraftButtons();
+    }
     
-function initInvoiceModalHandlers() {
-    $(document).ready(function() {
-        console.log("Invoice modal handlers initializing");
-        
-        // Initialize calculations after a short delay to ensure DOM is ready
-        setTimeout(function() {
-            // Check if we have any rows already
-            const existingRows = $('#invoice_items tr.line-item-row').length;
-            console.log("Existing rows found:", existingRows);
-            
-            if (existingRows === 0) {
-                // No rows at all, add one
-                console.log("No rows found, adding initial row");
-                addNewRow();
-            } else if (existingRows === 1) {
-                // If there's exactly one row but it's not properly formed
-                const firstRow = $('#invoice_items tr.line-item-row:first');
-                if (firstRow.find('select.item-currency').length === 0 || 
-                    firstRow.find('select.item-currency option').length <= 1) {
-                    console.log("First row appears incomplete, replacing it");
-                    firstRow.remove();
-                    addNewRow();
-                }
+    startAutoSave() {
+        // Auto-save every 30 seconds
+        this.autoSaveInterval = setInterval(() => {
+            if (this.hasUnsavedChanges) {
+                this.autoSave();
             }
-            
-            // Initialize calculations for all existing rows
-            $('.line-item-row').each(function() {
-                calculateRowTotal($(this));
+        }, 30000);
+    }
+    
+    trackChanges() {
+        // Track form changes
+        const form = document.getElementById('invoice-form') || document.getElementById('createReceiptForm');
+        if (form) {
+            form.addEventListener('input', () => {
+                this.hasUnsavedChanges = true;
+                this.updateSaveButton();
             });
             
-            calculateTotal();
-        }, 200); // Slightly longer delay to ensure DOM is fully processed
-        
-        // Initialize select2 for clients if it exists
-        if($.fn.select2) {
-            $('#client_id').select2({
-                width: '100%',
-                dropdownParent: $('#createReceiptModal')
-            });
-            
-            // Initialize any existing item-currency select2 instances
-            $('.item-currency').each(function() {
-                initializeItemCurrencySelect2($(this));
+            form.addEventListener('change', () => {
+                this.hasUnsavedChanges = true;
+                this.updateSaveButton();
             });
         }
-    });
-}
-        
-        // Handle adding new rows to the invoice items table
-        $('#addRowBtn').click(function() {
-            console.log("Add row button clicked");
-            addNewRow();
+    }
+    
+    handlePageUnload() {
+        window.addEventListener('beforeunload', (e) => {
+            if (this.hasUnsavedChanges && this.isDraft) {
+                e.preventDefault();
+                e.returnValue = 'You have unsaved changes. Are you sure you want to leave?';
+            }
         });
+    }
+    
+    setupDraftButtons() {
+        // Save Draft button
+        const saveDraftBtn = document.getElementById('save-draft-btn');
+        if (saveDraftBtn) {
+            saveDraftBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                this.saveDraft();
+            });
+        }
         
-        // Function to add a new row with proper structure
-        // Add a flag to prevent multiple executions
-
-
-        function addNewRow() {
-            // Prevent multiple simultaneous executions
-            if (isAddingRow) {
-                console.log("Already adding a row, skipping...");
-                return;
+        // Discard Draft button
+        const discardDraftBtn = document.getElementById('discard-draft-btn');
+        if (discardDraftBtn) {
+            discardDraftBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                this.discardDraft();
+            });
+        }
+    }
+    
+    autoSave() {
+        const formData = this.getFormData();
+        
+        fetch(`/invoices/auto-save-draft/${this.draftId}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+            },
+            body: JSON.stringify(formData)
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                this.hasUnsavedChanges = false;
+                this.showAutoSaveIndicator();
             }
-            
-            isAddingRow = true;
-            
-            try {
-                const rowCount = $('.line-item-row').length + 1;
-                const selectedCurrency = $('#currency').val() || '';
+        })
+        .catch(error => {
+            console.error('Auto-save failed:', error);
+        });
+    }
+    
+    saveDraft() {
+        const formData = this.getFormData();
+        
+        // Show loading state
+        this.setButtonLoading('save-draft-btn', true);
+        
+        fetch(`/invoices/save-draft/${this.draftId}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+            },
+            body: JSON.stringify(formData)
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                this.hasUnsavedChanges = false;
+                this.isDraft = false;
                 
-                // Get values from the previous row if it exists
-                let prevDescription = '';
-                let prevCurrency = selectedCurrency;
-                let prevUnitPrice = '0.00';
-                
-                // If there are existing rows, get values from the last one
-                if (rowCount > 1) {
-                    const lastRow = $('.line-item-row').last();
-                    prevDescription = lastRow.find('input[name="descriptions[]"]').val() || '';
-                    prevCurrency = lastRow.find('.item-currency').val() || selectedCurrency;
-                    prevUnitPrice = lastRow.find('.unit-price').val() || '0.00';
+                // Clear auto-save
+                if (this.autoSaveInterval) {
+                    clearInterval(this.autoSaveInterval);
                 }
                 
-                const newRow = `
-                    <tr class="line-item-row" id="row_${rowCount}">
-                        <td>${rowCount}</td>
-                        <td>
-                            <input type="text" class="form-control form-control-sm" name="descriptions[]" placeholder="Enter description" value="${prevDescription}">
-                        </td>
-                        <td>
-                            <select class="form-select form-select-sm item-currency" id="item_currency_${rowCount}" name="item_currencies[]">
-                                <option value="${prevCurrency}">${prevCurrency || 'Select currency'}</option>
-                            </select>
-                        </td>
-                        <td>
-                            <input type="number" step="0.01" class="form-control form-control-sm unit-price" name="unit_prices[]" value="${prevUnitPrice}">
-                        </td>
-                        <td>
-                            <input type="number" class="form-control form-control-sm unit-qty" name="units[]" value="1">
-                        </td>
-                        <td>
-                            <input type="number" step="0.01" class="form-control form-control-sm rate" name="rates[]" value="0.00" readonly>
-                        </td>
-                        <td>
-                            <button type="button" class="btn btn-danger btn-sm remove-row">×</button>
-                        </td>
-                    </tr>
-                `;
+                // Show success message
+                this.showSuccessMessage(data.message);
                 
-                $('#invoice_items').append(newRow);
-                
-                // Initialize select2 for the new row's currency dropdown
-                initializeItemCurrencySelect2($(`#item_currency_${rowCount}`));
-                
-                // Sync the currency from the main dropdown
-                syncItemCurrency($(`#item_currency_${rowCount}`), prevCurrency);
-                
-                // Initialize calculations for the new row
-                calculateRowTotal($(`#row_${rowCount}`));
-                
-                // Update row numbering
-                updateRowNumbers();
-                
-                console.log("New row added:", rowCount);
-            } finally {
-                // Reset the flag after a short delay to allow DOM updates
-                setTimeout(() => {
-                    isAddingRow = false;
-                }, 100);
+                // Redirect if provided
+                if (data.redirect) {
+                    setTimeout(() => {
+                        window.location.href = data.redirect;
+                    }, 1500);
+                }
+            } else {
+                this.showErrorMessage(data.message);
             }
+        })
+        .catch(error => {
+            console.error('Save failed:', error);
+            this.showErrorMessage('Error saving invoice');
+        })
+        .finally(() => {
+            this.setButtonLoading('save-draft-btn', false);
+        });
+    }
+    
+    discardDraft() {
+        if (!confirm('Are you sure you want to discard this draft? This action cannot be undone.')) {
+            return;
         }
-
-        // Helper function to initialize Select2 for item currency dropdowns
-        function initializeItemCurrencySelect2(element) {
-            if($.fn.select2) {
-                element.select2({
-                    width: '100%',
-                    dropdownParent: $('#createReceiptModal')
-                });
+        
+        fetch(`/invoices/discard-draft/${this.draftId}`, {
+            method: 'DELETE',
+            headers: {
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
             }
-        }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                this.hasUnsavedChanges = false;
+                this.isDraft = false;
+                
+                // Clear auto-save
+                if (this.autoSaveInterval) {
+                    clearInterval(this.autoSaveInterval);
+                }
+                
+                // Redirect
+                if (data.redirect) {
+                    window.location.href = data.redirect;
+                }
+            } else {
+                this.showErrorMessage(data.message);
+            }
+        })
+        .catch(error => {
+            console.error('Discard failed:', error);
+            this.showErrorMessage('Error discarding draft');
+        });
+    }
 
-        // IMPORTANT: Make sure your event binding is done correctly
-        // Use this pattern to bind the event handler:
+    // ===== UI INITIALIZATION =====
+    initializeUI() {
+        this.initializeSelect2();
+        this.setupInvoiceItems();
+        this.populateExistingData();
+        this.initializeFileHandling();
+        this.initializeVATHandling(); // Add VAT initialization
+    }
 
-        $(document).ready(function() {
-            // Use event delegation and .off() to prevent multiple bindings
-            $(document).off('click', '#add-row-btn').on('click', '#add-row-btn', function(e) {
+    initializeEventListeners() {
+        $(document).ready(() => {
+            // Remove any existing listeners first to prevent duplicates
+            $(document).off('click.invoiceManager');
+            $(document).off('input.invoiceManager');
+            $(document).off('change.invoiceManager');
+
+            // Row management - Use namespaced events to prevent duplicates
+            $(document).on('click.invoiceManager', '#addRowBtn, #add-row-btn', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                addNewRow();
+                this.addNewRow();
+            });
+
+            $(document).on('click.invoiceManager', '.remove-row', (e) => this.removeRow(e));
+            
+            // Calculations - Updated to include VAT
+            $(document).on('input.invoiceManager', '.unit-price, .unit-qty', (e) => {
+                const row = $(e.target).closest('tr');
+                this.calculateRowTotal(row);
+                this.calculateTotalsWithVAT(); // Use new VAT calculation method
+                
+                // Mark as changed for draft functionality
+                if (this.isDraft) {
+                    this.hasUnsavedChanges = true;
+                    this.updateSaveButton();
+                }
+            });
+
+            // VAT checkbox handling
+            $(document).on('change.invoiceManager', '#include_vat', () => {
+                this.calculateTotalsWithVAT();
+                if (this.isDraft) {
+                    this.hasUnsavedChanges = true;
+                    this.updateSaveButton();
+                }
+            });
+
+            // Currency management
+            $('#currency').off('change.invoiceManager').on('change.invoiceManager', (e) => {
+                this.handleCurrencyChange(e);
+                this.calculateTotalsWithVAT(); // Recalculate with new currency
+                if (this.isDraft) {
+                    this.hasUnsavedChanges = true;
+                    this.updateSaveButton();
+                }
             });
             
-            // Alternative: If you're binding directly to a button
-            // $('#add-row-btn').off('click').on('click', function(e) {
-            //     e.preventDefault();
-            //     e.stopPropagation();
-            //     addNewRow();
-            // });
-        });
-
-        // If you're initializing the modal/form multiple times, make sure to unbind first:
-        function initializeReceiptModal() {
-            // Unbind existing handlers before binding new ones
-            $(document).off('click', '#add-row-btn');
+            // Client selection
+            $('#client_id').off('change.invoiceManager').on('change.invoiceManager', (e) => {
+                this.handleClientChange(e);
+                if (this.isDraft) {
+                    this.hasUnsavedChanges = true;
+                    this.updateSaveButton();
+                }
+            });
             
-            // Then bind the new handler
-            $(document).on('click', '#add-row-btn', function(e) {
+            // Form submission
+            $(document).off('click.invoiceManager', '#saveReceiptBtn').on('click.invoiceManager', '#saveReceiptBtn', (e) => this.handleFormSubmit(e));
+            
+            // Modal events
+            $('#createReceiptModal').off('shown.bs.modal.invoiceManager').on('shown.bs.modal.invoiceManager', () => this.onModalShow());
+            
+            // Company address updates
+            $('#company_address_id').off('change.invoiceManager').on('change.invoiceManager', (e) => this.updateCompanyHeader(e));
+            
+            // Edit/View buttons
+            $(document).off('click.invoiceManager', '.edit-btn').on('click.invoiceManager', '.edit-btn', (e) => this.handleEdit(e));
+            $(document).off('click.invoiceManager', '.view-btn').on('click.invoiceManager', '.view-btn', (e) => this.handleView(e));
+            
+            // File management
+            $(document).off('click.invoiceManager', '.delete-media').on('click.invoiceManager', '.delete-media', (e) => this.handleDeleteMedia(e));
+            
+            // Client filtering
+            $('#clientFilter').off('change.invoiceManager').on('change.invoiceManager', (e) => this.handleClientFilter(e));
+            
+            // Prevent form submission
+            $('#createReceiptForm, #invoice-form').off('submit.invoiceManager').on('submit.invoiceManager', (e) => {
                 e.preventDefault();
-                e.stopPropagation();
-                addNewRow();
+                console.log('Form submission prevented - using AJAX instead');
             });
-        }
-                
-        // Helper function to sync currency options with the main currency dropdown
-        function syncItemCurrency(element, selectedValue) {
-            // Get all options from the main currency dropdown
-            const currencyOptions = $('#currency option').clone();
-            
-            // Clear existing options and add the cloned ones
-            element.empty().append(currencyOptions);
-            
-            // Set the selected value
-            if (selectedValue) {
-                element.val(selectedValue).trigger('change');
-            }
-        }
-        
-        // Handle removing rows
-        $(document).on('click', '.remove-row', function() {
-            // Don't allow removing the last row
-            if ($('.line-item-row').length > 1) {
-                $(this).closest('tr').remove();
-                updateRowNumbers();
-                calculateTotal();
-                console.log("Row removed, remaining rows:", $('.line-item-row').length);
-            } else {
-                alert('You cannot remove the last row. At least one item is required.');
-            }
         });
-        
-        // Handle currency change
-        $('#currency').change(function() {
-            const selectedCurrency = $(this).val();
-            console.log("Main currency changed to:", selectedCurrency);
-            
-            // Update all item currencies to match the main currency
-            $('.item-currency').each(function() {
-                syncItemCurrency($(this), selectedCurrency);
-            });
-            
-            // Update the currency display in the grand total section
-            $('#total_currency').text(selectedCurrency || 'USD');
-        });
-        
-        // Calculate rate when unit price or quantity changes
-        $(document).on('input', '.unit-price, .unit-qty', function() {
-            const row = $(this).closest('tr');
-            calculateRowTotal(row);
-            calculateTotal();
-        });
-        
-        // Helper function to calculate a single row's total
-        function calculateRowTotal(row) {
-            const unitPrice = parseFloat(row.find('.unit-price').val()) || 0;
-            const unitQty = parseFloat(row.find('.unit-qty').val()) || 0;
-            const rate = unitPrice * unitQty;
-            
-            row.find('.rate').val(rate.toFixed(2));
-        }
-        
-        // Allow manual editing of grand_total if needed
-        $('#grand_total').on('input', function() {
-            // When user manually edits the grand total, we don't need to do anything else
-            // The new value will be submitted with the form
-            
-            // Update hidden amount field for backend compatibility
-            $('#amount').val($(this).val());
-        });
-        
-        // Calculate the grand total from all rates
-        function calculateTotal() {
-            let total = 0;
-            $('.rate').each(function() {
-                total += parseFloat($(this).val()) || 0;
-            });
-            
-            $('#grand_total').val(total.toFixed(2));
-            
-            // Also update the hidden fields for backend compatibility
-            $('#amount').val(total.toFixed(2));
-            
-            // Build description from all items
-            let descriptions = [];
-            $('input[name="descriptions[]"]').each(function(index) {
-                const desc = $(this).val();
-                if(desc) {
-                    descriptions.push(desc);
-                }
-            });
-            $('#description').val(descriptions.join(', '));
-            
-            console.log("Total calculated:", total.toFixed(2));
-        }
-        
-        // Update row numbers when rows are added or removed
-        function updateRowNumbers() {
-            $('.line-item-row').each(function(index) {
-                const rowNum = index + 1;
-                $(this).attr('id', 'row_' + rowNum);
-                $(this).find('td:first').text(rowNum);
-                
-                // Update the item currency ID to maintain proper naming
-                $(this).find('.item-currency').attr('id', 'item_currency_' + rowNum);
-            });
-        }
-        
-        // Handle client selection
-        $('#client_id').change(function() {
-            const clientId = $(this).val();
-            if(clientId) {
-                console.log("Client selected:", clientId);
-                // Assuming you have an AJAX endpoint to get client details
-                $.ajax({
-                    url: `/api/clients/${clientId}`,
-                    type: 'GET',
-                    success: function(response) {
-                        $('#client_name').text(response.client_name || '');
-                        $('#client_address').html((response.address || '') + 
-                                               (response.address && response.country ? '<br>' : '') + 
-                                               (response.country || ''));
-                    },
-                    error: function(xhr) {
-                        console.error('Error fetching client details', xhr);
-                    }
-                });
-            } else {
-                $('#client_name').text('');
-                $('#client_address').html('');
-            }
-        });
-        
-        // Save invoice button click handler
-        $('#saveInvoiceBtn').click(function() {
-            // Perform form validation
-            let isValid = true;
-            
-            // Reset all validation errors
-            $('.is-invalid').removeClass('is-invalid');
-            $('.invalid-feedback').hide();
-            
-            // Check required fields
-            $('#createReceiptForm [required]').each(function() {
-                if(!$(this).val()) {
-                    isValid = false;
-                    const fieldId = $(this).attr('id');
-                    if (fieldId) {
-                        $(`#${fieldId}-error`).text('This field is required').show();
-                        $(this).addClass('is-invalid');
-                    }
-                }
-            });
-            
-            // Check if at least one row exists with a description
-            if ($('.line-item-row').length === 0) {
-                isValid = false;
-                alert('You must add at least one invoice item.');
-            } else {
-                // Check if any description is empty
-                let hasEmptyDescription = false;
-                $('input[name="descriptions[]"]').each(function() {
-                    if (!$(this).val().trim()) {
-                        hasEmptyDescription = true;
-                        $(this).addClass('is-invalid');
-                    }
-                });
-                
-                if (hasEmptyDescription) {
-                    isValid = false;
-                    alert('All invoice items must have a description.');
-                }
-            }
-            
-            if(isValid) {
-                console.log("Form is valid, submitting");
-                // Submit form via AJAX
-                const formData = $('#createInvoiceForm').serialize();
-                
-                $.ajax({
-                    url: '/invoices',
-                    type: 'POST',
-                    data: formData,
-                    success: function(response) {
-                        // Close modal and refresh page or update UI as needed
-                        $('#createInvoiceModal').modal('hide');
-                        
-                        // Show success message
-                        alert('Invoice created successfully!');
-                        
-                        // Optionally refresh the page or update the invoices table
-                        window.location.reload();
-                    },
-                    error: function(xhr) {
-                        if (xhr.responseJSON && xhr.responseJSON.errors) {
-                            const errors = xhr.responseJSON.errors;
-                            
-                            // Display validation errors
-                            for(const field in errors) {
-                                const errorMsg = errors[field][0];
-                                const fieldId = field.replace(/\./g, '_');
-                                $(`#${fieldId}-error`).text(errorMsg).show();
-                                $(`#${fieldId}`).addClass('is-invalid');
-                            }
-                        } else {
-                            alert('An error occurred while saving the invoice. Please try again.');
-                        }
-                    }
-                });
-            }
-        });
-        
-        // When the modal is shown, ensure the currency is properly set and rows are correct
-        $('#createReceiptModal').on('shown.bs.modal', function() {
-            console.log("Modal shown");
-            
-            // Ensure we have a row (backup approach)
-            if ($('#invoice_items tr.line-item-row').length === 0) {
-                addNewRow();
-            }
-            
-            // Check if any row has incomplete currency setup
-            $('.line-item-row').each(function() {
-                const currencySelect = $(this).find('.item-currency');
-                if (currencySelect.find('option').length <= 1) {
-                    // Sync with main currency
-                    const selectedCurrency = $('#currency').val();
-                    syncItemCurrency(currencySelect, selectedCurrency);
-                }
-            });
-            
-            const selectedCurrency = $('#currency').val();
-            if (selectedCurrency) {
-                $('#total_currency').text(selectedCurrency);
-            }
-            
-            // Recalculate totals
-            $('.line-item-row').each(function() {
-                calculateRowTotal($(this));
-            });
-            calculateTotal();
-        });
-    
+    }
 
-    fetch('https://restcountries.com/v3.1/all?fields=currencies')
-    .then(response => response.json())
-    .then(data => {
+    // ===== VAT FUNCTIONALITY =====
+    initializeVATHandling() {
+        const includeVatCheckbox = document.getElementById('include_vat');
+        const vatDisplay = document.getElementById('vat_display');
+        
+        if (includeVatCheckbox) {
+            // Set initial VAT display state
+            if (includeVatCheckbox.checked && vatDisplay) {
+                vatDisplay.style.display = 'flex';
+            }
+            
+            // Calculate totals on page load
+            this.calculateTotalsWithVAT();
+        }
+    }
+
+    calculateTotalsWithVAT() {
+        let subtotal = 0;
+        
+        // Calculate subtotal from all line items
+        $('.rate').each(function() {
+            const rate = parseFloat($(this).val()) || 0;
+            subtotal += rate;
+        });
+
+        // Update subtotal field
+        const subtotalInput = $('#subtotal');
+        if (subtotalInput.length) {
+            subtotalInput.val(subtotal.toFixed(2));
+        }
+
+        // Calculate VAT if checkbox is checked
+        const includeVatCheckbox = $('#include_vat');
+        const vatDisplay = $('#vat_display');
+        const vatAmountInput = $('#vat_amount');
+        
+        let vatAmount = 0;
+        let grandTotal = subtotal;
+
+        if (includeVatCheckbox.length && includeVatCheckbox.is(':checked')) {
+            vatAmount = subtotal * 0.12; // 12% VAT
+            grandTotal = subtotal + vatAmount;
+            
+            if (vatDisplay.length) {
+                vatDisplay.show();
+            }
+        } else {
+            if (vatDisplay.length) {
+                vatDisplay.hide();
+            }
+        }
+
+        // Update VAT amount field
+        if (vatAmountInput.length) {
+            vatAmountInput.val(vatAmount.toFixed(2));
+        }
+
+        // Update grand total fields
+        $('#grand_total').val(grandTotal.toFixed(2));
+        $('#amount').val(grandTotal.toFixed(2));
+
+        // Update currency symbols
+        const currency = $('#currency').val() || 'USD';
+        $('#subtotal_currency').text(currency);
+        $('#vat_currency').text(currency);
+        $('#total_currency').text(currency);
+
+        // Build description from all items
+        const descriptions = [];
+        $('input[name="descriptions[]"]').each(function() {
+            const desc = $(this).val();
+            if (desc && desc.trim()) descriptions.push(desc.trim());
+        });
+        $('#description').val(descriptions.join(', '));
+
+        console.log('Totals calculated - Subtotal:', subtotal.toFixed(2), 'VAT:', vatAmount.toFixed(2), 'Grand Total:', grandTotal.toFixed(2));
+    }
+
+    // ===== ROW MANAGEMENT =====
+    addNewRow() {
+        if (this.isAddingRow) {
+            console.log('Already adding a row, skipping...');
+            return;
+        }
+
+        this.isAddingRow = true;
+
+        try {
+            const rowCount = $('.line-item-row').length + 1;
+            const selectedCurrency = $('#currency').val() || 'USD';
+
+            const prevRowData = {
+                description: '', // Always empty
+                currency: selectedCurrency,
+                unitPrice: '0.00'
+            };
+
+            const newRow = this.createRowHTML(rowCount, prevRowData);
+
+            $('#invoice_items').append(newRow);
+
+            this.initializeRowCurrency(rowCount, prevRowData.currency);
+            this.calculateRowTotal($(`#row_${rowCount}`));
+            this.updateRowNumbers();
+
+            if (this.isDraft) {
+                this.hasUnsavedChanges = true;
+                this.updateSaveButton();
+            }
+
+            console.log('New row added:', rowCount);
+        } finally {
+            setTimeout(() => {
+                this.isAddingRow = false;
+            }, 100);
+        }
+    }
+
+    getPreviousRowData(defaultCurrency) {
+        const lastRow = $('.line-item-row').last();
+        if (lastRow.length === 0) {
+            return {
+                description: '',
+                currency: defaultCurrency,
+                unitPrice: '0.00'
+            };
+        }
+
+        return {
+            description: '', // Fixed: Don't copy description
+            currency: lastRow.find('.item-currency').val() || defaultCurrency,
+            unitPrice: '0.00' // Fixed: Start with 0.00 instead of copying
+        };
+    }
+
+    createRowHTML(rowCount, data) {
+        return `
+            <tr class="line-item-row" id="row_${rowCount}">
+                <td>${rowCount}</td>
+                <td>
+                    <input type="text" class="form-control form-control-sm" 
+                           name="descriptions[]" placeholder="Enter description" 
+                           value="${data.description || ''}">
+                </td>
+                <td>
+                    <select class="form-select form-select-sm item-currency" 
+                            id="item_currency_${rowCount}" name="item_currencies[]">
+                        <option value="${data.currency}">${data.currency}</option>
+                    </select>
+                </td>
+                <td>
+                    <input type="number" step="0.01" class="form-control form-control-sm unit-price" 
+                           name="unit_prices[]" value="${data.unitPrice || '0.00'}">
+                </td>
+                <td>
+                    <input type="number" class="form-control form-control-sm unit-qty" 
+                           name="units[]" value="1">
+                </td>
+                <td>
+                    <input type="number" step="0.01" class="form-control form-control-sm rate" 
+                           name="rates[]" value="0.00" readonly>
+                </td>
+                <td>
+                    <button type="button" class="btn btn-danger btn-sm remove-row">×</button>
+                </td>
+            </tr>
+        `;
+    }
+
+    removeRow(e) {
+        const rowCount = $('.line-item-row').length;
+        if (rowCount > 1) {
+            $(e.target).closest('tr').remove();
+            this.updateRowNumbers();
+            this.calculateTotalsWithVAT(); // Use new VAT calculation method
+            
+            // Mark as changed for draft functionality
+            if (this.isDraft) {
+                this.hasUnsavedChanges = true;
+                this.updateSaveButton();
+            }
+            
+            console.log('Row removed, remaining rows:', $('.line-item-row').length);
+        } else {
+            this.showAlert('You cannot remove the last row. At least one item is required.');
+        }
+    }
+
+    updateRowNumbers() {
+        $('.line-item-row').each((index, row) => {
+            const rowNum = index + 1;
+            $(row).attr('id', `row_${rowNum}`);
+            $(row).find('td:first').text(rowNum);
+            $(row).find('.item-currency').attr('id', `item_currency_${rowNum}`);
+        });
+        this.calculateTotalsWithVAT(); // Use new VAT calculation method
+    }
+
+    // ===== CALCULATIONS =====
+    calculateRowTotal(row) {
+        const unitPrice = parseFloat(row.find('.unit-price').val()) || 0;
+        const unitQty = parseFloat(row.find('.unit-qty').val()) || 0;
+        const rate = unitPrice * unitQty;
+        
+        row.find('.rate').val(rate.toFixed(2));
+    }
+
+    // Legacy method - now redirects to VAT calculation
+    calculateGrandTotal() {
+        this.calculateTotalsWithVAT();
+    }
+
+    // ===== CURRENCY MANAGEMENT =====
+    async loadCurrencies() {
+        try {
+            const response = await fetch('https://restcountries.com/v3.1/all?fields=currencies');
+            const data = await response.json();
+            
+            const currencies = new Set();
+            data.forEach(country => {
+                if (country.currencies) {
+                    Object.keys(country.currencies).forEach(code => currencies.add(code));
+                }
+            });
+
+            this.populateCurrencySelects([...currencies].sort());
+            console.log('Currencies loaded successfully');
+        } catch (error) {
+            console.error('Error loading currencies:', error);
+            this.populateCurrencySelects(['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CNY']);
+        }
+    }
+
+    populateCurrencySelects(currencies) {
         const currencySelect = $('#currency');
-        const currencies = new Set();
-
-        data.forEach(country => {
-            if (country.currencies) {
-                Object.keys(country.currencies).forEach(code => currencies.add(code));
-            }
-        });
-
-        const sortedCurrencies = [...currencies].sort();
-
-        sortedCurrencies.forEach(code => {
-            const option = new Option(code, code, false, false);
-            currencySelect.append(option);
+        
+        currencies.forEach(code => {
+            currencySelect.append(new Option(code, code, false, false));
         });
 
         if (!currencySelect.val()) {
@@ -1143,747 +1290,834 @@ function initInvoiceModalHandlers() {
                 width: '100%',
                 dropdownParent: $('#createReceiptModal')
             });
-
-            $('.item-currency').each(function () {
-                const selectedValue = $(this).val() || currencySelect.val();
-                syncItemCurrency($(this), selectedValue);
-            });
         }
+    }
 
-        console.log("Currencies loaded successfully");
-    })
-    .catch(error => {
-        console.error("Error loading currencies:", error);
+    handleCurrencyChange(e) {
+        const selectedCurrency = $(e.target).val();
+        console.log('Main currency changed to:', selectedCurrency);
 
-        const commonCurrencies = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CNY'];
-        const currencySelect = $('#currency');
-
-        commonCurrencies.forEach(code => {
-            const option = new Option(code, code, false, false);
-            currencySelect.append(option);
+        $('.item-currency').each((index, element) => {
+            this.syncItemCurrency($(element), selectedCurrency);
         });
 
-        currencySelect.val('USD').trigger('change');
-    });
+        $('#total_currency').text(selectedCurrency || 'USD');
+        $('#subtotal_currency').text(selectedCurrency || 'USD');
+        $('#vat_currency').text(selectedCurrency || 'USD');
+    }
 
-        
-    // Helper function to sync item currency with main currency
-    function syncItemCurrency(element, selectedValue) {
-        // Get all options from the main currency dropdown
+    syncItemCurrency(element, selectedValue) {
         const currencyOptions = $('#currency option').clone();
-        
-        // Clear existing options and add the cloned ones
         element.empty().append(currencyOptions);
         
-        // Set the selected value
         if (selectedValue) {
             element.val(selectedValue).trigger('change');
         }
     }
-    $('input[name="media_descriptions[]"]').each(function(index) {
-    formData.append(`media_descriptions[${index}]`, $(this).val());
-});
-    // Handle file uploads
-   $('#receipt_media').on('change', function(e) {
-    const filePreview = $('#file-preview');
-    const files = e.target.files;
-    
-    if (files.length > 0) {
-        console.log("Files selected:", files.length);
+
+    initializeRowCurrency(rowCount, currency) {
+        const element = $(`#item_currency_${rowCount}`);
+        this.syncItemCurrency(element, currency);
         
-        for (let i = 0; i < files.length; i++) {
-            const file = files[i];
-            const reader = new FileReader();
-            
-            // Create a card for each file with description field
-            const fileElement = $(`
-                <div class="media-preview position-relative">
-                    <div class="card" style="width: 200px;">
-                        <div class="position-relative" style="height: 150px;">
-                            ${file.type.match('image.*') 
-                                ? '<img class="card-img-top img-preview" style="height: 150px; object-fit: cover;">' 
-                                : '<div class="d-flex justify-content-center align-items-center bg-light" style="height: 150px;"><i class="bi bi-file-earmark-pdf fs-1"></i></div>'}
-                        </div>
-                        <div class="card-body p-2">
-                            <input type="text" class="form-control form-control-sm mb-1" name="media_descriptions[]" placeholder="Add description">
-                            <p class="small text-truncate mb-0">${file.name}</p>
-                            <input type="hidden" name="file_names[]" value="${file.name}">
-                        </div>
-                    </div>
-                </div>
-            `);
-            
-            if (file.type.match('image.*')) {
-                reader.onload = function(e) {
-                    fileElement.find('.img-preview').attr('src', e.target.result);
-                };
-                reader.readAsDataURL(file);
-            }
-            
-            filePreview.append(fileElement);
-        }
-    }
-});
-
-   
-
-
-$(document).on('click', '.edit-btn', function () {
-    const invoiceId = $(this).data('id');
-
-    const csrfToken = $('meta[name="csrf-token"]').attr('content');
-
-    $.ajax({
-        url: '/load-invoice-modal',
-        method: 'GET',
-        data: { id: invoiceId },
-        success: function(response) {
-            $('#pageContainer').html(response);
-
-            // Restore CSRF for AJAX after DOM update
-            $.ajaxSetup({
-                headers: {
-                    'X-CSRF-TOKEN': csrfToken
-                }
-            });
-
-            // Initialize scripts for the new page
-            initInvoiceFormScripts();
-        },
-        error: function () {
-            alert('Failed to load invoice page.');
-        }
-    });
-});
-
-$(document).on('click', '.view-btn', function () {
-    const invoiceId = $(this).data('id');
-    window.location.href = `/invoices/pdf/${invoiceId}`;
-});
-
-
-
-
-// Optional function to fetch and populate invoice data
-function fetchInvoiceDetails(id) {
-    $.ajax({
-        url: `/api/invoices/${id}`, // Adjust based on your endpoint
-        method: 'GET',
-        success: function(data) {
-            // Example: fill fields
-            $('#client_id').val(data.client_id).trigger('change');
-            $('#currency').val(data.currency).trigger('change');
-            $('#grand_total').val(data.total);
-            $('#amount').val(data.total);
-            
-            // Populate line items dynamically (if you return them)
-            // You'd clear existing ones and add using addNewRow()
-            // This depends on your backend response structure
-        },
-        error: function () {
-            console.log('Could not fetch invoice data.');
-        }
-    });
-}
-function initInvoiceAndReceiptHandlers() {
-    $(document).ready(function() {
-        const hasExistingData = typeof receiptData !== 'undefined' && receiptData;
-        // Clean up problematic first row and initialize table structure
-        setTimeout(function() {
-            // Use specific selectors targeting only the first row
-            $('#invoice_items tr.line-item-row:first').remove();
-            $('#invoice_items tr:first').remove();
-            if (hasExistingData && receiptData.receiptItems && receiptData.receiptItems.length > 0) {
-                // If we have existing receipt items, load them
-                loadExistingReceiptItems(receiptData.receiptItems);
-            } else {
-                // Add a fresh row with proper structure for new receipts
-                addNewRow();
-            }
-
-            
-            // Initialize calculations
-            calculateTotal();
-        }, 100); // Small delay to ensure DOM is fully ready
-        
-        // Initialize select2 for clients if it exists
-        if($.fn.select2) {
-            $('#client_id').select2({
+        if ($.fn.select2) {
+            element.select2({
                 width: '100%',
                 dropdownParent: $('#createReceiptModal')
             });
         }
-        
-        // Handle adding new rows to the invoice items table
-        $('#addRowBtn').click(function() {
-            addNewRow();
+    }
+
+    // ===== SELECT2 INITIALIZATION =====
+    initializeSelect2() {
+        if (!$.fn.select2) return;
+
+        $('#client_id').select2({
+            width: '100%',
+            dropdownParent: $('#createReceiptModal')
         });
-          // Function to load existing receipt items
-          function loadExistingReceiptItems(items) {
-            // Clear the table first
-            $('#invoice_items').empty();
-            
-            // Add each item from existing data
-            items.forEach((item, index) => {
-                const rowNum = index + 1;
-                const newRow = `
-                    <tr class="line-item-row" id="row_${rowNum}">
-                        <td>${rowNum}</td>
-                        <td>
-                            <input type="text" class="form-control form-control-sm" name="descriptions[]" 
-                                placeholder="Enter description" value="${item.description || ''}">
-                        </td>
-                        <td>
-                            <select class="form-select form-select-sm item-currency" id="item_currency_${rowNum}" name="item_currencies[]">
-                                ${$('#currency').html()}
-                            </select>
-                        </td>
-                        <td>
-                            <input type="number" step="0.01" class="form-control form-control-sm unit-price" 
-                                name="unit_prices[]" value="${item.unit_price || '0.00'}">
-                        </td>
-                        <td>
-                            <input type="number" class="form-control form-control-sm unit-qty" 
-                                name="units[]" value="${item.quantity || '1'}">
-                        </td>
-                        <td>
-                            <input type="number" step="0.01" class="form-control form-control-sm rate" 
-                                name="rates[]" value="${item.amount || '0.00'}" readonly>
-                        </td>
-                        <td>
-                            <button type="button" class="btn btn-danger btn-sm remove-row">×</button>
-                        </td>
-                    </tr>
-                `;
-                
-                $('#invoice_items').append(newRow);
-                
-                // Set the currency for this item
-                $(`#item_currency_${rowNum}`).val(item.currency || $('#currency').val());
-                
-                // Initialize select2 if available
-                if($.fn.select2) {
-                    $(`#item_currency_${rowNum}`).select2({
-                        width: '100%',
-                        dropdownParent: $('#createReceiptModal')
-                    });
-                }
-                
-                // Calculate row total
-                calculateRowTotal($(`#row_${rowNum}`));
+
+        $('.item-currency').each((index, element) => {
+            $(element).select2({
+                width: '100%',
+                dropdownParent: $('#createReceiptModal')
             });
+        });
+    }
+
+    setupInvoiceItems() {
+        setTimeout(() => {
+            this.cleanupProblematicRows();
             
-            // If no items were loaded (empty array), add a blank row
-            if (items.length === 0) {
-                addNewRow();
+            if (this.receiptData?.receiptItems?.length > 0) {
+                this.loadExistingReceiptItems(this.receiptData.receiptItems);
+            } else {
+                const existingRows = $('#invoice_items tr.line-item-row').length;
+                if (existingRows === 0) {
+                    this.addNewRow();
+                }
             }
-        }
+            
+            this.calculateTotalsWithVAT(); // Use new VAT calculation method
+        }, 200);
+    }
+
+    cleanupProblematicRows() {
+        // Remove incomplete or problematic first rows
+        $('#invoice_items tr.line-item-row').each((index, row) => {
+            const $row = $(row);
+            const currencySelect = $row.find('select.item-currency');
+            
+            if (currencySelect.length === 0 || currencySelect.find('option').length <= 1) {
+                console.log('Removing incomplete row:', index);
+                $row.remove();
+            }
+        });
+    }
+
+    loadExistingReceiptItems(items) {
+        $('#invoice_items').empty();
         
-        // Function to add a new row with proper structure
-        function addNewRow() {
-            const rowCount = $('.line-item-row').length + 1;
-            const selectedCurrency = $('#currency').val();
+        items.forEach((item, index) => {
+            const rowData = {
+                description: item.description || '',
+                currency: item.currency || $('#currency').val(),
+                unitPrice: item.unit_price || '0.00'
+            };
             
-            // Get values from the previous row if it exists
-            let prevDescription = '';
-            let prevCurrency = selectedCurrency;
-            let prevUnitPrice = '0.00';
-            
-            // If there are existing rows, get values from the last one
-            if (rowCount > 1) {
-                const lastRow = $('.line-item-row:last');
-                prevDescription = lastRow.find('input[name="descriptions[]"]').val();
-                prevCurrency = lastRow.find('.item-currency').val();
-                prevUnitPrice = lastRow.find('.unit-price').val();
-            }
-            
-            const newRow = `
-                <tr class="line-item-row" id="row_${rowCount}">
-                    <td>${rowCount}</td>
-                    <td>
-                        <input type="text" class="form-control form-control-sm" name="descriptions[]" placeholder="Enter description" value="${prevDescription}">
-                    </td>
-                    <td>
-                        <select class="form-select form-select-sm item-currency" id="item_currency_${rowCount}" name="item_currencies[]">
-                            ${$('#currency').html()}
-                        </select>
-                    </td>
-                    <td>
-                        <input type="number" step="0.01" class="form-control form-control-sm unit-price" name="unit_prices[]" value="${prevUnitPrice}">
-                    </td>
-                    <td>
-                        <input type="number" class="form-control form-control-sm unit-qty" name="units[]" value="1">
-                    </td>
-                    <td>
-                        <input type="number" step="0.01" class="form-control form-control-sm rate" name="rates[]" value="0.00" readonly>
-                    </td>
-                    <td>
-                        <button type="button" class="btn btn-danger btn-sm remove-row">×</button>
-                    </td>
-                </tr>
-            `;
-            
+            const rowNum = index + 1;
+            const newRow = this.createRowHTML(rowNum, rowData);
             $('#invoice_items').append(newRow);
             
-            // Set the currency of the new row to match the previous row's currency
-            $(`#item_currency_${rowCount}`).val(prevCurrency);
+            // Set specific values after row is created
+            const $row = $(`#row_${rowNum}`);
+            $row.find('.unit-qty').val(item.quantity || '1');
+            $row.find('.rate').val(item.amount || '0.00');
             
-            // Initialize select2 for the new row's currency dropdown if select2 is available
-            if($.fn.select2) {
-                $(`#item_currency_${rowCount}`).select2({
-                    width: '100%',
-                    dropdownParent: $('#createReceiptModal')
-                });
-            }
-            
-            // Initialize calculations for the new row
-            calculateRowTotal($(`#row_${rowCount}`));
-            
-            // Update row numbering
-            updateRowNumbers();
+            this.initializeRowCurrency(rowNum, rowData.currency);
+            this.calculateRowTotal($row);
+        });
+
+        if (items.length === 0) {
+            this.addNewRow();
         }
+    }
+
+    populateExistingData() {
+        if (!this.receiptData) return;
+
+        // Set form fields
+        const fieldsToPopulate = [
+            'client_id', 'currency', 'trip_reference', 'operator',
+            'aircraft_type', 'aircraft_registry', 'remarks', 'payment_terms'
+        ];
+
+        fieldsToPopulate.forEach(field => {
+            if (this.receiptData[field]) {
+                $(`#${field}`).val(this.receiptData[field]).trigger('change');
+            }
+        });
+
+        if (this.receiptData.amount) {
+            $('#grand_total').val(this.receiptData.amount);
+            $('#amount').val(this.receiptData.amount);
+        }
+    }
+
+    // ===== EVENT HANDLERS =====
+    handleClientChange(e) {
+        const clientId = $(e.target).val();
+        if (!clientId) {
+            $('#client_name').text('');
+            $('#client_address').html('');
+            return;
+        }
+
+        $.ajax({
+            url: `/api/clients/${clientId}`,
+            type: 'GET',
+            success: (response) => {
+                $('#client_name').text(response.client_name || '');
+                const address = [response.address, response.country]
+                    .filter(Boolean).join('<br>');
+                $('#client_address').html(address);
+            },
+            error: (xhr) => {
+                console.error('Error fetching client details', xhr);
+            }
+        });
+    }
+
+    updateCompanyHeader(e) {
+        const option = e.target.options[e.target.selectedIndex];
+        const addressName = option.getAttribute('data-address-name');
+        const fullAddress = option.getAttribute('data-full-address');
+
+        $('#company_name').text(addressName || 'FLIGHT AXIS');
+
+        const addressParts = fullAddress?.split(',') || [];
+        const description = addressParts.slice(0, 4).join(', ') || 
+                          'Document Processing and Air Transport Services';
+        $('#company_description').text(description);
+
+        const fullAddressText = fullAddress || 
+                               '3F RM 310-A Pair PKGSS Center Ninoy Aquino Ave. NAIA Compound Brg 198, Pasay City 1300 Philippines';
+        $('#company_address').text(fullAddressText);
+    }
+
+    onModalShow() {
+        console.log('Modal shown');
         
-        // Handle removing rows
-        $(document).on('click', '.remove-row', function() {
-            // Don't allow removing the last row
-            if ($('.line-item-row').length > 1) {
-                $(this).closest('tr').remove();
-                updateRowNumbers();
-                calculateTotal();
+        // Backup check for rows
+        if ($('#invoice_items tr.line-item-row').length === 0) {
+            this.addNewRow();
+        }
+
+        // Fix incomplete currency setups
+        $('.line-item-row').each((index, row) => {
+            const currencySelect = $(row).find('.item-currency');
+            if (currencySelect.find('option').length <= 1) {
+                const selectedCurrency = $('#currency').val();
+                this.syncItemCurrency(currencySelect, selectedCurrency);
+            }
+        });
+
+        const selectedCurrency = $('#currency').val();
+        if (selectedCurrency) {
+            $('#total_currency').text(selectedCurrency);
+            $('#subtotal_currency').text(selectedCurrency);
+            $('#vat_currency').text(selectedCurrency);
+        }
+
+        // Recalculate all totals
+        $('.line-item-row').each((index, row) => {
+            this.calculateRowTotal($(row));
+        });
+        this.calculateTotalsWithVAT();
+    }
+
+    // ===== FORM SUBMISSION =====
+    handleFormSubmit(e) {
+        e.preventDefault();
+        console.log('SaveReceiptBtn clicked!');
+
+        if (!this.validateForm()) return;
+
+        this.disableSubmitButton();
+        
+        const formData = this.buildFormData();
+        this.submitForm(formData);
+    }
+
+    validateForm() {
+        let isValid = true;
+        
+        // Reset validation errors
+        $('.is-invalid').removeClass('is-invalid');
+        $('.invalid-feedback').hide();
+
+        // Check required fields
+        $('#createReceiptForm [required], #invoice-form [required]').each(function() {
+            if (!$(this).val()) {
+                isValid = false;
+                const fieldId = $(this).attr('id');
+                $(`#${fieldId}-error`).text('This field is required').show();
+                $(this).addClass('is-invalid');
             } else {
-                alert('You cannot remove the last row. At least one item is required.');
+                const fieldId = $(this).attr('id');
+                $(`#${fieldId}-error`).hide();
+                $(this).removeClass('is-invalid');
             }
         });
-        
-        // Handle currency change
-        $('#currency').change(function() {
-            const selectedCurrency = $(this).val();
-            
-            // Update all item currencies to match the main currency
-            $('.item-currency').val(selectedCurrency).trigger('change');
-            
-            // Update the currency display in the grand total section
-            $('#total_currency').text(selectedCurrency || 'USD');
-        });
-        
-        // Calculate rate when unit price or quantity changes
-        $(document).on('input', '.unit-price, .unit-qty', function() {
-            const row = $(this).closest('tr');
-            calculateRowTotal(row);
-            calculateTotal();
-        });
-        
-        // Helper function to calculate a single row's total
-        function calculateRowTotal(row) {
-            const unitPrice = parseFloat(row.find('.unit-price').val()) || 0;
-            const unitQty = parseFloat(row.find('.unit-qty').val()) || 0;
-            const rate = unitPrice * unitQty;
-            
-            row.find('.rate').val(rate.toFixed(2));
-        }
-        
-        // Allow manual editing of grand_total if needed
-        $('#grand_total').on('input', function() {
-            // When user manually edits the grand total, we don't need to do anything else
-            // The new value will be submitted with the form
-            
-            // Update hidden amount field for backend compatibility
-            $('#amount').val($(this).val());
-        });
-        
-        // Calculate the grand total from all rates
-        function calculateTotal() {
-            let total = 0;
-            $('.rate').each(function() {
-                total += parseFloat($(this).val()) || 0;
-            });
-            
-            $('#grand_total').val(total.toFixed(2));
-            
-            // Also update the hidden fields for backend compatibility
-            $('#amount').val(total.toFixed(2));
-            
-            // Build description from all items
-            let descriptions = [];
-            $('input[name="descriptions[]"]').each(function(index) {
-                const desc = $(this).val();
-                if(desc) {
-                    descriptions.push(desc);
+
+        // Check invoice items
+        if ($('.line-item-row').length === 0) {
+            isValid = false;
+            this.showAlert('You must add at least one invoice item.');
+        } else {
+            let hasEmptyDescription = false;
+            $('input[name="descriptions[]"]').each(function() {
+                if (!$(this).val().trim()) {
+                    hasEmptyDescription = true;
+                    $(this).addClass('is-invalid');
                 }
             });
-            $('#description').val(descriptions.join(', '));
+
+            if (hasEmptyDescription) {
+                isValid = false;
+                this.showAlert('All invoice items must have a description.');
+            }
         }
-        
-        // Update row numbers when rows are added or removed
-        function updateRowNumbers() {
-            $('.line-item-row').each(function(index) {
-                const rowNum = index + 1;
-                $(this).attr('id', 'row_' + rowNum);
-                $(this).find('td:first').text(rowNum);
-                
-                // Update the item currency ID to maintain proper naming
-                $(this).find('.item-currency').attr('id', 'item_currency_' + rowNum);
-            });
-            calculateTotal();
-        }
-        
-        // Handle client selection
-        $('#client_id').change(function() {
-            const clientId = $(this).val();
-            if(clientId) {
-                // Assuming you have an AJAX endpoint to get client details
-                $.ajax({
-                    url: `/api/clients/${clientId}`,
-                    type: 'GET',
-                    success: function(response) {
-                        $('#client_name').text(response.client_name);
-                        $('#client_address').html(response.address + '<br>' + response.country);
-                    },
-                    error: function(xhr) {
-                        console.error('Error fetching client details', xhr);
-                    }
-                });
+
+        return isValid;
+    }
+
+    buildFormData() {
+    const form = document.getElementById('createReceiptForm') || document.getElementById('invoice-form');
+    const formData = new FormData(form);
+    
+    // Add basic fields
+    const basicFields = [
+        'client_id', 'invoice_id', 'date_issued', 'currency', 'grand_total',
+        'subtotal', 'vat_amount', 'include_vat'
+    ];
+    
+    basicFields.forEach(field => {
+        const element = $(`#${field}`);
+        if (element.length) {
+            if (field === 'include_vat') {
+                formData.append(field, element.is(':checked') ? '1' : '0');
             } else {
-                $('#client_name').text('');
-                $('#client_address').html('');
-            }
-        });
-        function updateBankDetails(id) {
-            const option = document.querySelector(`#bank_account_id option[value="${id}"]`);
-            if (option) {
-                document.getElementById('selected-bank-name').textContent = option.dataset.bankName;
-                document.getElementById('selected-account-name').textContent = option.dataset.accountName;
-                document.getElementById('selected-account-number').textContent = option.dataset.accountNumber;
-                document.getElementById('selected-swift-code').textContent = option.dataset.swiftCode;
+                formData.append(field, element.val() || '');
             }
         }
-        $(document).ready(function () {
-            $(document).on('click', '#saveReceiptBtn', function (event) {
-                event.preventDefault();
-                console.log('🔥 SaveReceiptBtn clicked!');
+    });
+
+    // Validate VAT calculation
+    const includeVat = $('#include_vat').is(':checked');
+    const subtotal = parseFloat($('#subtotal').val()) || 0;
+    const vatAmount = parseFloat($('#vat_amount').val()) || 0;
+    const grandTotal = parseFloat($('#grand_total').val()) || 0;
+    
+    if (includeVat) {
+        const expectedTotal = subtotal + vatAmount;
+        if (Math.abs(expectedTotal - grandTotal) > 0.01) {
+            throw new Error(`VAT calculation error: Expected ${expectedTotal.toFixed(2)}, got ${grandTotal.toFixed(2)}`);
+        }
+    }
+
+    // Add receipt-specific fields
+    const receiptFields = [
+        'trip_reference', 'operator', 'aircraft_type', 'aircraft_registry',
+        'remarks', 'payment_terms', 'special_mention'
+    ];
+    
+    receiptFields.forEach(field => {
+        const element = $(`#${field}`);
+        if (element.length) {
+            formData.append(field, element.val() || '');
+        }
+    });
+
+    // Add line items with validation
+    let itemCount = 0;
+    $('.line-item-row').each((index, row) => {
+        const $row = $(row);
+        const description = $row.find('input[name="descriptions[]"]').val();
         
-                // Form validation (same logic as before)
-                let isValid = true;
-                const formSelector = '#createReceiptForm';
+        // Only add non-empty line items
+        if (description && description.trim() !== '') {
+            formData.append(`descriptions[${itemCount}]`, description);
+            formData.append(`item_currencies[${itemCount}]`, $row.find('.item-currency').val() || '');
+            formData.append(`unit_prices[${itemCount}]`, $row.find('.unit-price').val() || '0');
+            formData.append(`units[${itemCount}]`, $row.find('.unit-qty').val() || '1');
+            formData.append(`rates[${itemCount}]`, $row.find('.rate').val() || '1');
+            itemCount++;
+        }
+    });
+
+    // Validate that we have at least one line item
+    if (itemCount === 0) {
+        throw new Error('At least one line item is required');
+    }
+
+    // Add existing media data
+    this.addExistingMediaToFormData(formData);
+    
+    // Add new media descriptions
+    $('input[name="new_media_desc[]"]').each((index, input) => {
+        const value = $(input).val();
+        if (value && value.trim() !== '') {
+            formData.append(`new_media_desc[${index}]`, value);
+        }
+    });
+
+    return formData;
+}
+
+// Additional helper method for VAT calculations
+calculateVAT(subtotal, vatRate) {
+    return (subtotal * vatRate) / 100;
+}
+
+// Method to update totals when VAT settings change
+updateTotalsWithVAT() {
+    const includeVat = $('#include_vat').is(':checked');
+    const subtotal = parseFloat($('#subtotal').val()) || 0;
+    const vatRate = parseFloat($('#vat_rate').val()) || 0; // Assuming you have a VAT rate field
+    
+    let vatAmount = 0;
+    let grandTotal = subtotal;
+    
+    if (includeVat) {
+        vatAmount = this.calculateVAT(subtotal, vatRate);
+        grandTotal = subtotal + vatAmount;
+    }
+    
+    $('#vat_amount').val(vatAmount.toFixed(2));
+    $('#grand_total').val(grandTotal.toFixed(2));
+}
+
+    // ===== DRAFT FORM DATA HANDLING =====
+    getFormData() {
+        const form = document.getElementById('invoice-form') || document.getElementById('createReceiptForm');
+        if (!form) return {};
         
-                $(`${formSelector} [required]`).each(function () {
-                    if (!$(this).val()) {
-                        isValid = false;
-                        const fieldId = $(this).attr('id');
-                        $(`#${fieldId}-error`).text('This field is required').show();
-                        $(this).addClass('is-invalid');
-                    } else {
-                        const fieldId = $(this).attr('id');
-                        $(`#${fieldId}-error`).hide();
-                        $(this).removeClass('is-invalid');
-                    }
-                });
+        const formData = new FormData(form);
+        const data = {};
         
-                if (isValid) {
-                    $('#saveReceiptBtn').prop('disabled', true).html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Saving...');
+        for (let [key, value] of formData.entries()) {
+            data[key] = value;
+        }
         
-                    // Create FormData from the form element directly
-                    const formData = new FormData(document.getElementById('createReceiptForm'));
-                    const fileInput = document.getElementById('receipt_media');
-                    console.log('Files selected:', fileInput?.files?.length || 0);
-
-                    // Let's also log what's in the FormData
-                    for (const pair of formData.entries()) {
-                        console.log(pair[0], pair[1]);
-                    }
-                    const endpoint = '/save-receipt'; // <-- Always use the correct one
+        // Add VAT data
+        const includeVatCheckbox = document.getElementById('include_vat');
+        if (includeVatCheckbox) {
+            data.include_vat = includeVatCheckbox.checked;
+            data.subtotal = document.getElementById('subtotal')?.value || '0.00';
+            data.vat_amount = document.getElementById('vat_amount')?.value || '0.00';
+        }
         
-                    // Add fields that might not be properly captured
-                   // Add your existing form data code
-                    formData.append('client_id', $('#client_id').val());
-                    formData.append('invoice_id', $('#invoice_id').val());
-                    formData.append('date_issued', $('#date_issued').val());
-                    formData.append('currency', $('#currency').val());
-                    formData.append('grand_total', $('#grand_total').val());
-
-                    // Add extra receipt fields
-                    if ($('#trip_reference').length) {
-                        formData.append('trip_reference', $('#trip_reference').val());
-                        formData.append('operator', $('#operator').val());
-                        formData.append('aircraft_type', $('#aircraft_type').val());
-                        formData.append('aircraft_registry', $('#aircraft_registry').val());
-                        formData.append('remarks', $('#remarks').val());
-                        formData.append('payment_terms', $('#payment_terms').val());
-                        formData.append('special_mention', $('#special_mention').val());
-                    }
-
-                    // Add items
-                    $('.line-item-row').each(function (index) {
-                        formData.append(`descriptions[${index}]`, $(this).find('input[name="descriptions[]"]').val());
-                        formData.append(`item_currencies[${index}]`, $(this).find('.item-currency').val());
-                        formData.append(`unit_prices[${index}]`, $(this).find('.unit-price').val());
-                        formData.append(`units[${index}]`, $(this).find('.unit-qty').val());
-                        formData.append(`rates[${index}]`, $(this).find('.rate').val());
-                    });
-
-                    // Add existing media with descriptions
-                    const existingMedia = [];
-                    $('input[name^="existing_media"]').each(function() {
-                        const mediaId = parseInt($(this).val(), 10);
-                        if (!isNaN(mediaId)) {
-                            existingMedia.push(mediaId);
-                        }
-                    });
-
-                    // Now properly append them as sequential array items
-                    existingMedia.forEach((mediaId, index) => {
-                        formData.append(`existing_media[${index}]`, mediaId);
-                        
-                        // Find the corresponding description input
-                        const descInput = $(`input[name="existing_media_desc[${mediaId}]"]`);
-                        if (descInput.length) {
-                            formData.append(`existing_media_desc[${mediaId}]`, descInput.val());
-                        }
-                    });
-
-                    // Log the form data to verify
-                    console.log('Existing media values:');
-                    for (const pair of formData.entries()) {
-                        if (pair[0].startsWith('existing_media')) {
-                            console.log(pair[0], pair[1], typeof pair[1]);
-                        }
-                    }
-
-                    // Add new media descriptions (for newly uploaded files)
-                    $('input[name="new_media_desc[]"]').each(function(index) {
-                        formData.append(`new_media_desc[${index}]`, $(this).val());
-                    });
-
-                    // Add the files from the file input
-                    const receiptMediaInput = document.getElementById('receipt_media');
-                    if (receiptMediaInput.files.length > 0) {
-                        for (let i = 0; i < receiptMediaInput.files.length; i++) {
-                            formData.append('receipt_media[]', receiptMediaInput.files[i]);
-                        }
-                    }
-                    // File uploads are already included in the FormData object when created from the form element
-                    // The FormData constructor automatically captures all form fields including file inputs
-        
-                    console.log('👉 Sending to endpoint:', endpoint);
-                    console.log('🔥 Final form submit prevented!');
-                    
-                    $.ajax({
-                        url: endpoint,
-                        type: 'POST',
-                        data: formData,
-                        processData: false,  // Important for FormData
-                        contentType: false,  // Important for FormData
-                        headers: {
-                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                        },
-                        success: function (response) {
-                            $('#saveReceiptBtn').prop('disabled', false).html('Save');
-                        
-                            Swal.fire({
-                                icon: 'success',
-                                title: 'Success!',
-                                text: 'Receipt saved successfully',
-                                confirmButtonText: 'OK'
-                            }).then(() => {
-                                if (response.receipt_id) {
-                                    // Open the PDF download in a new tab
-                                    window.open(`/generate-pdf/${response.receipt_id}`, '_blank');
-                                
-                                    // Optionally go to the receipt view too
-                                    const invoiceId = $('#invoice_id').val();
-                                    window.location.href = `/invoices/pdf/${invoiceId}`;
-                                    
-                                } else {
-                                    window.location.reload();
-                                }
-                            });
-                            
-                        },
-                        error: function (xhr) {
-                            $('#saveReceiptBtn').prop('disabled', false).html('Save');
-                            
-                            if (xhr.responseJSON && xhr.responseJSON.errors) {
-                                const errors = xhr.responseJSON.errors;
-                                let errorMessages = '';
-                    
-                                // Loop through the errors and concatenate them into a single string
-                                for (const field in errors) {
-                                    const errorMsg = errors[field][0];  // Get the first error message for each field
-                                    errorMessages += `${errorMsg}\n`;  // Append error message to the string
-                                }
-                    
-                                // Show the error messages using Swal
-                                Swal.fire({
-                                    icon: 'error',
-                                    title: 'Validation Failed',
-                                    text: errorMessages,  // Show the concatenated error messages
-                                    confirmButtonText: 'OK'
-                                });
-                            } else {
-                                Swal.fire({
-                                    icon: 'error',
-                                    title: 'Error',
-                                    text: 'An error occurred while saving. Please try again.',
-                                    confirmButtonText: 'OK'
-                                });
-                            }
-                        }
-                    });
-                }
+        // Add line items data
+        const lineItems = [];
+        $('.line-item-row').each((index, row) => {
+            const $row = $(row);
+            lineItems.push({
+                description: $row.find('input[name="descriptions[]"]').val(),
+                currency: $row.find('.item-currency').val(),
+                unit_price: $row.find('.unit-price').val(),
+                quantity: $row.find('.unit-qty').val(),
+                amount: $row.find('.rate').val()
             });
         });
-        $(document).ready(function () {
-    // Handle delete click for both existing and new previews
-    $('#file-preview').on('click', '.delete-media', function () {
-        const button = $(this);
+        data.line_items = lineItems;
+        
+        return data;
+    }
+
+    addExistingMediaToFormData(formData) {
+        const existingMedia = [];
+        $('input[name^="existing_media"]').each(function() {
+            const mediaId = parseInt($(this).val(), 10);
+            if (!isNaN(mediaId)) {
+                existingMedia.push(mediaId);
+            }
+        });
+
+        existingMedia.forEach((mediaId, index) => {
+            formData.append(`existing_media[${index}]`, mediaId);
+            
+            const descInput = $(`input[name="existing_media_desc[${mediaId}]"]`);
+            if (descInput.length) {
+                formData.append(`existing_media_desc[${mediaId}]`, descInput.val());
+            }
+        });
+    }
+
+    submitForm(formData) {
+        const url = this.isDraft ? `/invoices/save-draft/${this.draftId}` : '/save-receipt';
+        
+        $.ajax({
+            url: url,
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            headers: {
+                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+            },
+            success: (response) => this.handleSubmitSuccess(response),
+            error: (xhr) => this.handleSubmitError(xhr)
+        });
+    }
+
+    handleSubmitSuccess(response) {
+        this.enableSubmitButton();
+        
+        // Clear draft status if applicable
+        if (this.isDraft) {
+            this.hasUnsavedChanges = false;
+            this.isDraft = false;
+            
+            if (this.autoSaveInterval) {
+                clearInterval(this.autoSaveInterval);
+            }
+        }
+        
+        Swal.fire({
+            icon: 'success',
+            title: 'Success!',
+            text: response.message || 'Invoice saved successfully',
+            confirmButtonText: 'OK'
+        }).then(() => {
+            if (response.receipt_id) {
+                window.open(`/generate-pdf/${response.receipt_id}`, '_blank');
+                const invoiceId = $('#invoice_id').val();
+                window.location.href = `/invoices/pdf/${invoiceId}`;
+            } else if (response.redirect) {
+                window.location.href = response.redirect;
+            } else {
+                window.location.reload();
+            }
+        });
+    }
+
+    handleSubmitError(xhr) {
+        this.enableSubmitButton();
+        
+        if (xhr.responseJSON?.errors) {
+            const errors = xhr.responseJSON.errors;
+            const errorMessages = Object.values(errors)
+                .map(errorArray => errorArray[0])
+                .join('\n');
+            
+            Swal.fire({
+                icon: 'error',
+                title: 'Error',
+                text: 'An error occurred while saving. Please try again.',
+                confirmButtonText: 'OK'
+            });
+        }
+    }
+
+    // ===== FILE HANDLING =====
+    initializeFileHandling() {
+        document.addEventListener('DOMContentLoaded', () => {
+            const fileInput = document.getElementById('receipt_media');
+            const descriptionContainer = document.getElementById('new-files-description');
+            
+            if (!fileInput || !descriptionContainer) return;
+            
+            fileInput.addEventListener('change', () => {
+                this.handleFileSelection(fileInput, descriptionContainer);
+            });
+        });
+    }
+
+    handleFileSelection(fileInput, descriptionContainer) {
+        descriptionContainer.innerHTML = '';
+        
+        if (fileInput.files.length === 0) return;
+        
+        const heading = document.createElement('h6');
+        heading.className = 'mb-3';
+        heading.textContent = 'Add descriptions for new files:';
+        descriptionContainer.appendChild(heading);
+        
+        Array.from(fileInput.files).forEach((file, index) => {
+            const fileGroup = this.createFileDescriptionGroup(file);
+            descriptionContainer.appendChild(fileGroup);
+        });
+    }
+
+    createFileDescriptionGroup(file) {
+        const fileGroup = document.createElement('div');
+        fileGroup.className = 'mb-2 p-2 border rounded';
+        
+        const nameLabel = document.createElement('p');
+        nameLabel.className = 'mb-1 fw-semibold';
+        nameLabel.textContent = file.name;
+        
+        const descInput = document.createElement('input');
+        descInput.type = 'text';
+        descInput.name = 'media_descriptions[]';
+        descInput.className = 'form-control form-control-sm';
+        descInput.placeholder = 'Add description for this file';
+        
+        fileGroup.appendChild(nameLabel);
+        fileGroup.appendChild(descInput);
+        
+        return fileGroup;
+    }
+
+    handleDeleteMedia(e) {
+        const button = $(e.target);
         const mediaPreview = button.closest('.media-preview');
-
-        // Optionally: mark as deleted (for existing media)
         const mediaId = button.data('id');
+        
         if (mediaId) {
-            // Add a hidden input to mark this media for deletion on backend
             const deleteInput = `<input type="hidden" name="deleted_media[]" value="${mediaId}">`;
             $('#file-preview').append(deleteInput);
         }
-
-        // Remove the preview from DOM
+        
         mediaPreview.remove();
-    });
-});
-        $('#createReceiptForm').on('submit', function(e) {
-            e.preventDefault();
-            console.log('🚨 SOMETHING ELSE IS TRYING TO SUBMIT THIS FORM!');
-        });
         
-        // When the modal is shown, ensure the currency is properly set and rows are correct
-        $('#createReceiptModal').on('shown.bs.modal', function() {
-            // Check if we need to fix rows - this is a backup approach if the document.ready method doesn't work
-            if ($('#invoice_items tr.line-item-row').length === 1 && $('#invoice_items tr.line-item-row:first').find('select.item-currency').length === 0) {
-                // Remove the problematic row and add a new one
-                $('#invoice_items tr.line-item-row:first').remove();
-                addNewRow();
-            }
-            
-            const selectedCurrency = $('#currency').val();
-            if (selectedCurrency) {
-                $('#total_currency').text(selectedCurrency);
-            }
-        });
-        if (hasExistingData) {
-            // Set the client
-            if (receiptData.client_id) {
-                $('#client_id').val(receiptData.client_id).trigger('change');
-            }
-            
-            // Set the currency
-            if (receiptData.currency) {
-                $('#currency').val(receiptData.currency).trigger('change');
-            }
-            
-            // Additional receipt fields
-            if (receiptData.trip_reference) {
-                $('#trip_reference').val(receiptData.trip_reference);
-            }
-            if (receiptData.operator) {
-                $('#operator').val(receiptData.operator);
-            }
-            if (receiptData.aircraft_type) {
-                $('#aircraft_type').val(receiptData.aircraft_type);
-            }
-            if (receiptData.aircraft_registry) {
-                $('#aircraft_registry').val(receiptData.aircraft_registry);
-            }
-            if (receiptData.remarks) {
-                $('#remarks').val(receiptData.remarks);
-            }
-            if (receiptData.payment_terms) {
-                $('#payment_terms').val(receiptData.payment_terms);
-            }
-            
-            // Set the total amount
-            if (receiptData.amount) {
-                $('#grand_total').val(receiptData.amount);
-                $('#amount').val(receiptData.amount);
-            }
+        // Mark as changed for draft functionality
+        if (this.isDraft) {
+            this.hasUnsavedChanges = true;
+            this.updateSaveButton();
         }
-    
-    });
-  
-    
-}
-document.addEventListener('DOMContentLoaded', function() {
-    const fileInput = document.getElementById('receipt_media');
-    const descriptionContainer = document.getElementById('new-files-description');
-    
-    fileInput.addEventListener('change', function() {
-        // Clear previous entries
-        descriptionContainer.innerHTML = '';
-        
-        if (this.files.length > 0) {
-            // Add a heading
-            const heading = document.createElement('h6');
-            heading.className = 'mb-3';
-            heading.textContent = 'Add descriptions for new files:';
-            descriptionContainer.appendChild(heading);
-            
-            // Create description fields for each file
-            Array.from(this.files).forEach((file, index) => {
-                const fileGroup = document.createElement('div');
-                fileGroup.className = 'mb-2 p-2 border rounded';
+    }
+
+    // ===== OTHER HANDLERS =====
+    handleEdit(e) {
+        const invoiceId = $(e.target).data('id');
+        const csrfToken = $('meta[name="csrf-token"]').attr('content');
+
+        $.ajax({
+            url: '/load-invoice-modal',
+            method: 'GET',
+            data: { id: invoiceId },
+            success: (response) => {
+                $('#pageContainer').html(response);
                 
-                const nameLabel = document.createElement('p');
-                nameLabel.className = 'mb-1 fw-semibold';
-                nameLabel.textContent = file.name;
+                $.ajaxSetup({
+                    headers: { 'X-CSRF-TOKEN': csrfToken }
+                });
                 
-                const descInput = document.createElement('input');
-                descInput.type = 'text';
-                descInput.name = `media_descriptions[]`;
-                descInput.className = 'form-control form-control-sm';
-                descInput.placeholder = 'Add description for this file';
-                
-                fileGroup.appendChild(nameLabel);
-                fileGroup.appendChild(descInput);
-                descriptionContainer.appendChild(fileGroup);
-            });
-        }
-    });
-});
-// Initialize the combined functionality when document is ready
-$(document).ready(function() {
-    initInvoiceAndReceiptHandlers();
-});
-$(document).ready(function() {
-    $('#clientFilter').change(function() {
-        let clientId = $(this).val();
-        
-        // If you're also using the search functionality
-        let searchTerm = $('#search').val();
+                // Re-initialize for the new content
+                new InvoiceManager();
+            },
+            error: () => {
+                this.showAlert('Failed to load invoice page.');
+            }
+        });
+    }
+
+    handleView(e) {
+        const invoiceId = $(e.target).data('id');
+        window.location.href = `/invoices/pdf/${invoiceId}`;
+    }
+
+    handleClientFilter(e) {
+        const clientId = $(e.target).val();
+        const searchTerm = $('#search').val();
         
         $.ajax({
-            url: '{{ route("invoices.index") }}',
+            url: window.location.pathname,
             type: 'GET',
             data: {
                 client_id: clientId,
-                search: searchTerm,
-                // Include any other filter parameters
+                search: searchTerm
             },
-            success: function(response) {
-                // Update your table with the response
+            success: (response) => {
                 $('#invoicesTable').html(response);
+            },
+            error: () => {
+                console.error('Filter request failed');
             }
         });
+    }
+
+    // ===== UTILITY METHODS =====
+    setupValidation() {
+        // Allow manual editing of grand total
+        $('#grand_total').on('input', function() {
+            $('#amount').val($(this).val());
+        });
+    }
+
+    updateSaveButton() {
+        const saveDraftBtn = document.getElementById('save-draft-btn');
+        if (saveDraftBtn && this.hasUnsavedChanges) {
+            saveDraftBtn.classList.add('btn-warning');
+            saveDraftBtn.textContent = 'Save Draft *';
+        }
+    }
+    
+    setButtonLoading(buttonId, isLoading) {
+        const button = document.getElementById(buttonId);
+        if (button) {
+            if (isLoading) {
+                button.disabled = true;
+                button.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> Saving...';
+            } else {
+                button.disabled = false;
+                button.textContent = 'Save Draft';
+            }
+        }
+    }
+    
+    showAutoSaveIndicator() {
+        // Show a brief "Auto-saved" indicator
+        const indicator = document.getElementById('auto-save-indicator');
+        if (indicator) {
+            indicator.style.display = 'block';
+            setTimeout(() => {
+                indicator.style.display = 'none';
+            }, 2000);
+        }
+    }
+
+    disableSubmitButton() {
+        $('#saveReceiptBtn')
+            .prop('disabled', true)
+            .html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Saving...');
+    }
+
+    enableSubmitButton() {
+        $('#saveReceiptBtn').prop('disabled', false).html('Save');
+    }
+
+    showAlert(message) {
+        alert(message);
+    }
+
+    showSuccessMessage(message) {
+        // Implement your success message display logic
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'success',
+                title: 'Success!',
+                text: message,
+                confirmButtonText: 'OK'
+            });
+        } else {
+            alert(message);
+        }
+    }
+    
+    showErrorMessage(message) {
+        // Implement your error message display logic
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'error',
+                title: 'Error',
+                text: message,
+                confirmButtonText: 'OK'
+            });
+        } else {
+            alert(message);
+        }
+    }
+
+    fetchInvoiceDetails(id) {
+        $.ajax({
+            url: `/api/invoices/${id}`,
+            method: 'GET',
+            success: (data) => {
+                $('#client_id').val(data.client_id).trigger('change');
+                $('#currency').val(data.currency).trigger('change');
+                $('#grand_total').val(data.total);
+                $('#amount').val(data.total);
+                
+                // Mark as changed for draft functionality
+                if (this.isDraft) {
+                    this.hasUnsavedChanges = true;
+                    this.updateSaveButton();
+                }
+            },
+            error: () => {
+                console.log('Could not fetch invoice data.');
+            }
+        });
+    }
+    
+    destroy() {
+        // Clean up event listeners
+        $(document).off('.invoiceManager');
+        $('#currency').off('.invoiceManager');
+        $('#client_id').off('.invoiceManager');
+        $('#company_address_id').off('.invoiceManager');
+        $('#clientFilter').off('.invoiceManager');
+        $('#createReceiptModal').off('.invoiceManager');
+        
+        if (this.autoSaveInterval) {
+            clearInterval(this.autoSaveInterval);
+        }
+    }
+}
+
+// Initialize the system when DOM is ready
+$(document).ready(() => {
+    // Prevent multiple initializations
+    if (window.invoiceManager) {
+        window.invoiceManager.destroy();
+    }
+    
+    // Get configuration from window variables
+    const options = {
+        draftId: window.draftId || null,
+        isDraft: window.isDraft || false
+    };
+    
+    window.invoiceManager = new InvoiceManager(options);
+});
+
+// Initialize when page loads (fallback for non-jQuery environments)
+document.addEventListener('DOMContentLoaded', function() {
+    if (!window.invoiceManager) {
+        const options = {
+            draftId: window.draftId || null,
+            isDraft: window.isDraft || false
+        };
+        
+        window.invoiceManager = new InvoiceManager(options);
+    }
+});
+
+// Clean up on page unload
+window.addEventListener('beforeunload', function() {
+    if (window.invoiceManager) {
+        window.invoiceManager.destroy();
+    }
+});
+
+// Legacy function support for existing code
+function initInvoiceModalHandlers() {
+    console.warn('initInvoiceModalHandlers is deprecated. Use InvoiceManager class instead.');
+    if (!window.invoiceManager) {
+        window.invoiceManager = new InvoiceManager();
+    }
+}
+
+function initInvoiceAndReceiptHandlers() {
+    console.warn('initInvoiceAndReceiptHandlers is deprecated. Use InvoiceManager class instead.');
+    if (!window.invoiceManager) {
+        window.invoiceManager = new InvoiceManager();
+    }
+}
+
+// Company address handler (standalone)
+document.addEventListener("DOMContentLoaded", function() {
+    const companyAddressSelect = document.getElementById("company_address_id");
+    if (!companyAddressSelect) return;
+
+    // Update company header function
+    function updateCompanyHeader(option) {
+        const addressName = option.getAttribute("data-address-name");
+        const fullAddress = option.getAttribute("data-full-address");
+
+        const companyNameEl = document.getElementById("company_name");
+        if (companyNameEl) {
+            companyNameEl.innerText = addressName || 'FLIGHT AXIS';
+        }
+
+        const addressParts = fullAddress?.split(',') || [];
+        const description = addressParts.slice(0, 4).join(', ') || 
+                          'Document Processing and Air Transport Services';
+        
+        const companyDescEl = document.getElementById("company_description");
+        if (companyDescEl) {
+            companyDescEl.innerText = description;
+        }
+
+        const fullAddressText = fullAddress || 
+                               '3F RM 310-A Pair PKGSS Center Ninoy Aquino Ave. NAIA Compound Brg 198, Pasay City 1300 Philippines';
+        
+        const companyAddressEl = document.getElementById("company_address");
+        if (companyAddressEl) {
+            companyAddressEl.innerText = fullAddressText;
+        }
+    }
+
+    // Check if invoice already has selected address
+    const selectedOption = companyAddressSelect.querySelector('option:checked');
+    if (selectedOption) {
+        updateCompanyHeader(selectedOption);
+    }
+
+    // Add event listener for address changes
+    companyAddressSelect.addEventListener("change", function() {
+        const selectedOption = companyAddressSelect.options[companyAddressSelect.selectedIndex];
+        updateCompanyHeader(selectedOption);
+        
+        // Mark as changed for draft functionality if available
+        if (window.invoiceManager && window.invoiceManager.isDraft) {
+            window.invoiceManager.hasUnsavedChanges = true;
+            window.invoiceManager.updateSaveButton();
+        }
     });
 });
-
-window.addEventListener('submit', function(e) {
-    console.log('🔥 SOMETHING submitted the form!');
-});
-
-    </script>
-    <script>
-// Make sure receiptData is properly defined
-var receiptData = @json($receipt ?? null);
-console.log('Receipt data loaded:', receiptData);
 </script>
 @if(isset($receipt))
 <script>
@@ -1900,4 +2134,6 @@ console.log('Receipt data loaded:', receiptData);
 </script>
 
 @endif
+
 </body>
+@endsection

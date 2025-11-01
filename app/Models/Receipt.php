@@ -19,7 +19,10 @@ class Receipt extends Model
         'aircraft_registry',
         'remarks',
         'payment_terms',
-        'grand_total'
+        'grand_total',
+        'subtotal',
+        'included_vat',
+        'vat_amount'
     ];
     
     public function invoice()

@@ -494,7 +494,7 @@ tr:nth-child(even) {
 @endif
 
     
-    <h5>Document Processing and Air Transport Services</h5>
+    <h5>document Processing and Air Transport Services</h5>
 <!-- Replace the hardcoded address with this dynamic version -->
 @if($receipt->invoice && $receipt->invoice->companyAddress)
     <p>{{ $receipt->invoice->companyAddress->full_address }}</p>

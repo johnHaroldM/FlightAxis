@@ -305,7 +305,7 @@
             </ul>
         </div>
         
-        <a href="{{ config('app.url') }}/login" class="cta-button">
+        <a href="http://127.0.0.1:8000/" class="cta-button">
             Login to Your Account
         </a>
         

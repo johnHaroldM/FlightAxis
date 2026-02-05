@@ -2,7 +2,7 @@
 
 @section('content')
 <head>
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js"></script>
 <script src="//cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="{{ asset('js/invoices.js') }}"></script> <!-- this should contain the ajax -->
@@ -53,6 +53,90 @@
         background-color: #0d6efd;
         border-radius: 2px;
     }
+
+    /* Advanced Filter Styles */
+    .filter-section {
+        box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+    }
+
+    .filter-section .card-header {
+        border-bottom: 2px solid #e9ecef;
+    }
+
+    .status-filter-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+        padding: 10px 0;
+    }
+
+    .status-filter-group .form-check {
+        margin: 0;
+    }
+
+    .quick-amount-btn, .quick-filter-btn {
+        transition: all 0.2s ease;
+    }
+
+    .quick-amount-btn.active, .quick-filter-btn.active {
+        background-color: #0d6efd;
+        color: white;
+        border-color: #0d6efd;
+    }
+
+    /* Active filters indicator animation */
+    @keyframes slideIn {
+        from {
+            opacity: 0;
+            transform: scale(0.8);
+        }
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+
+    #activeFiltersIndicator {
+        animation: slideIn 0.3s ease;
+    }
+
+    /* Validation feedback */
+    .is-invalid {
+        border-color: #dc3545;
+    }
+
+    .invalid-feedback {
+        color: #dc3545;
+        font-size: 0.875rem;
+        margin-top: 0.25rem;
+        display: block;
+    }
+
+    /* Filter toggle button */
+    #toggleFiltersBtn {
+        transition: transform 0.3s ease;
+    }
+
+    #toggleFiltersBtn.collapsed {
+        transform: rotate(180deg);
+    }
+
+    /* Responsive improvements */
+    @media (max-width: 768px) {
+        .status-filter-group {
+            gap: 10px;
+        }
+
+        .btn-group.w-100 {
+            display: flex;
+            flex-wrap: wrap;
+        }
+
+        .btn-group.w-100 .btn {
+            flex: 1 1 48%;
+            min-width: 100px;
+        }
+    }
 </style>
 </head>
 <div id="pageContainer">
@@ -89,35 +173,17 @@
                         
                         <!-- Active Invoices Tab -->
                         <div class="tab-pane fade show active" id="active-invoices" role="tabpanel" aria-labelledby="active-invoices-tab">
-                                <div class="row mb-3">
-                                <div class="col-md-6">
-                                    <form action="{{ route('invoices.index') }}" method="GET">
-                                        <div class="input-group">
-                                            <input type="text" id="search" name="search" class="form-control" placeholder="Search invoices..." value="{{ request('search') }}">
-                                            <button class="btn btn-outline-secondary" type="submit">Search</button>
-                                        </div>
-                                        
-                                    </form>
-                                </div>
-                                <div class="col-md-3">
-                                    <select id="statusFilter" class="form-select">
-                                        <option value="">All Statuses</option>
-                                        <option value="Done">Done</option>
-                                        <option value="Offset">Offset</option>
-                                        <option value="Revised">Revised</option>
-                                        <option value="Billed">Billed</option>
-                                        <option value="Cancelled">Cancelled</option>
-                                    </select>
-                                </div>
-                                <div class="col-md-3">
-                                    <select id="clientFilter" name="client_id" class="form-select">
-                                        <option value="">All Clients</option>
-                                        @foreach($clients as $client)
-                                            <option value="{{ $client->id }}" {{ request('client_id') == $client->id ? 'selected' : '' }}>
-                                                {{ $client->client_name }}
-                                            </option>
-                                        @endforeach
-                                    </select>
+                            <div class="row mb-3">
+                                <div class="col-md-12">
+                                    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#invoiceFiltersModal">
+                                        <i class="fas fa-filter me-2"></i>Advanced Filters
+                                        <span id="activeFiltersIndicator" class="badge bg-primary ms-2" style="display: none;">
+                                            <span id="activeFiltersCount">0</span> active
+                                        </span>
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger ms-2" id="clearFiltersBtn" style="display: none;">
+                                        <i class="fas fa-times me-1"></i>Clear All
+                                    </button>
                                 </div>
                             </div>
 
@@ -129,13 +195,17 @@
                         <!-- Deleted Invoices Tab -->
                         <div class="tab-pane fade" id="deleted-invoices" role="tabpanel" aria-labelledby="deleted-invoices-tab">
                             <div class="row mb-3">
-                                <div class="col-md-6">
+                                <div class="col-md-8">
                                     <div class="input-group">
                                         <input type="text" id="searchDeleted" class="form-control" placeholder="Search deleted invoices...">
                                         <button class="btn btn-outline-secondary" type="button" id="searchDeletedBtn">Search</button>
                                     </div>
                                 </div>
-                            
+                                <div class="col-md-4 text-end">
+                                    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#invoiceFiltersModal">
+                                        <i class="fas fa-filter me-2"></i>Advanced Filters
+                                    </button>
+                                </div>
                             </div>
 
                             <div id="deleted-invoices-table">
@@ -425,6 +495,154 @@
         </div>
     </div>
 </div>
+<!-- Filters Modal -->
+<div class="modal fade" id="invoiceFiltersModal" tabindex="-1" aria-labelledby="invoiceFiltersModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="invoiceFiltersModalLabel">
+                    <i class="fas fa-filter me-2"></i>Advanced Filters
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="filterForm" method="GET" action="{{ route('invoices.index') }}">
+                    <!-- Row 1: Search & Basic Filters -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Search</label>
+                            <input type="text" id="search" name="search" class="form-control" placeholder="Invoice #, description, or client..." value="{{ request('search') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Client</label>
+                            <select id="clientFilter" name="client_id" class="form-select">
+                                <option value="">All Clients</option>
+                                @foreach($clients as $client)
+                                    <option value="{{ $client->id }}" {{ request('client_id') == $client->id ? 'selected' : '' }}>
+                                        {{ $client->client_name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Currency</label>
+                            <select id="currencyFilter" name="currency" class="form-select">
+                                <option value="">All Currencies</option>
+                                <option value="USD" {{ request('currency') == 'USD' ? 'selected' : '' }}>USD</option>
+                                <option value="EUR" {{ request('currency') == 'EUR' ? 'selected' : '' }}>EUR</option>
+                                <option value="GBP" {{ request('currency') == 'GBP' ? 'selected' : '' }}>GBP</option>
+                                <option value="JPY" {{ request('currency') == 'JPY' ? 'selected' : '' }}>JPY</option>
+                                <option value="CAD" {{ request('currency') == 'CAD' ? 'selected' : '' }}>CAD</option>
+                                <option value="AUD" {{ request('currency') == 'AUD' ? 'selected' : '' }}>AUD</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Row 2: Status Filter -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold">Status (Multiple Selection)</label>
+                            <div class="status-filter-group">
+                                <div class="form-check form-check-inline">
+                                    <input type="checkbox" name="statuses[]" value="Done" class="form-check-input status-checkbox" id="statusDone" {{ in_array('Done', (array) request('statuses')) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="statusDone">Done</label>
+                                </div>
+                                <div class="form-check form-check-inline">
+                                    <input type="checkbox" name="statuses[]" value="Offset" class="form-check-input status-checkbox" id="statusOffset" {{ in_array('Offset', (array) request('statuses')) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="statusOffset">Offset</label>
+                                </div>
+                                <div class="form-check form-check-inline">
+                                    <input type="checkbox" name="statuses[]" value="Revised" class="form-check-input status-checkbox" id="statusRevised" {{ in_array('Revised', (array) request('statuses')) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="statusRevised">Revised</label>
+                                </div>
+                                <div class="form-check form-check-inline">
+                                    <input type="checkbox" name="statuses[]" value="Billed" class="form-check-input status-checkbox" id="statusBilled" {{ in_array('Billed', (array) request('statuses')) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="statusBilled">Billed</label>
+                                </div>
+                                <div class="form-check form-check-inline">
+                                    <input type="checkbox" name="statuses[]" value="Cancelled" class="form-check-input status-checkbox" id="statusCancelled" {{ in_array('Cancelled', (array) request('statuses')) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="statusCancelled">Cancelled</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Row 3: Date Range Filters -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Date Issued From</label>
+                            <input type="date" id="dateFrom" name="date_from" class="form-control" value="{{ request('date_from') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Date Issued To</label>
+                            <input type="date" id="dateTo" name="date_to" class="form-control" value="{{ request('date_to') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Gross Month</label>
+                            <input type="month" id="grossMonth" name="gross_month" class="form-control" value="{{ request('gross_month') }}">
+                        </div>
+                    </div>
+
+                    <!-- Row 4: Amount Range Filters -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Amount Range (Min)</label>
+                            <input type="number" id="amountMin" name="amount_min" class="form-control" placeholder="0.00" step="0.01" value="{{ request('amount_min') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Amount Range (Max)</label>
+                            <input type="number" id="amountMax" name="amount_max" class="form-control" placeholder="999999.99" step="0.01" value="{{ request('amount_max') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">&nbsp;</label>
+                            <div class="btn-group w-100" role="group">
+                                <button type="button" class="btn btn-sm btn-outline-secondary quick-amount-btn" data-min="0" data-max="1000">Under $1K</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary quick-amount-btn" data-min="1000" data-max="10000">$1K-$10K</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary quick-amount-btn" data-min="10000" data-max="999999">Over $10K</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Row 5: Revenue & Expenses Filters -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Expenses Range (Min)</label>
+                            <input type="number" id="expensesMin" name="expenses_min" class="form-control" placeholder="0.00" step="0.01" value="{{ request('expenses_min') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Expenses Range (Max)</label>
+                            <input type="number" id="expensesMax" name="expenses_max" class="form-control" placeholder="999999.99" step="0.01" value="{{ request('expenses_max') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Revenue Range (Min)</label>
+                            <input type="number" id="revenueMin" name="revenue_min" class="form-control" placeholder="0.00" step="0.01" value="{{ request('revenue_min') }}">
+                        </div>
+                    </div>
+
+                    <!-- Row 6: Quick Date Filters -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold">Quick Filters</label>
+                            <div class="btn-group w-100" role="group">
+                                <button type="button" class="btn btn-sm btn-outline-info quick-filter-btn" id="quickFilterToday">Today</button>
+                                <button type="button" class="btn btn-sm btn-outline-info quick-filter-btn" id="quickFilterWeek">This Week</button>
+                                <button type="button" class="btn btn-sm btn-outline-info quick-filter-btn" id="quickFilterMonth">This Month</button>
+                                <button type="button" class="btn btn-sm btn-outline-info quick-filter-btn" id="quickFilterYear">This Year</button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="submit" form="filterForm" class="btn btn-primary">
+                    <i class="fas fa-search me-1"></i>Apply Filters
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Delete Confirmation Modal 
 <div class="modal fade" id="deleteInvoiceModal" tabindex="-1" aria-labelledby="deleteInvoiceModalLabel" aria-hidden="true">
     <div class="modal-dialog">
@@ -444,7 +662,7 @@
         </div>
     </div>
 </div>-->
- <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="{{ asset('js/invoices.js') }}"></script>
 
 

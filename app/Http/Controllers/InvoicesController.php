@@ -82,10 +82,66 @@ class InvoicesController extends Controller
         $query->where('client_id', $request->client_id);
     }
 
-    // Filter by status
-    if ($request->has('status') && $request->status != '') {
-        Log::info('Status filter detected:', ['status' => $request->status]);
+    // Filter by status (multiple selection)
+    if ($request->has('statuses') && is_array($request->statuses) && count($request->statuses) > 0) {
+        Log::info('Status filter detected:', ['statuses' => $request->statuses]);
+        $query->whereIn('status', $request->statuses);
+    } elseif ($request->has('status') && $request->status != '') {
+        // Fallback for single status
+        Log::info('Single status filter detected:', ['status' => $request->status]);
         $query->where('status', $request->status);
+    }
+
+    // Filter by currency
+    if ($request->has('currency') && $request->currency != '') {
+        Log::info('Currency filter detected:', ['currency' => $request->currency]);
+        $query->where('currency', $request->currency);
+    }
+
+    // Filter by date issued (from date)
+    if ($request->has('date_from') && $request->date_from != '') {
+        Log::info('Date from filter detected:', ['date_from' => $request->date_from]);
+        $query->whereDate('date_issued', '>=', $request->date_from);
+    }
+
+    // Filter by date issued (to date)
+    if ($request->has('date_to') && $request->date_to != '') {
+        Log::info('Date to filter detected:', ['date_to' => $request->date_to]);
+        $query->whereDate('date_issued', '<=', $request->date_to);
+    }
+
+    // Filter by gross month
+    if ($request->has('gross_month') && $request->gross_month != '') {
+        Log::info('Gross month filter detected:', ['gross_month' => $request->gross_month]);
+        $query->where('gross_month', $request->gross_month);
+    }
+
+    // Filter by amount range
+    if ($request->has('amount_min') && $request->amount_min != '') {
+        Log::info('Amount min filter detected:', ['amount_min' => $request->amount_min]);
+        $query->where('amount', '>=', floatval($request->amount_min));
+    }
+
+    if ($request->has('amount_max') && $request->amount_max != '') {
+        Log::info('Amount max filter detected:', ['amount_max' => $request->amount_max]);
+        $query->where('amount', '<=', floatval($request->amount_max));
+    }
+
+    // Filter by expenses range
+    if ($request->has('expenses_min') && $request->expenses_min != '') {
+        Log::info('Expenses min filter detected:', ['expenses_min' => $request->expenses_min]);
+        $query->where('expenses', '>=', floatval($request->expenses_min));
+    }
+
+    if ($request->has('expenses_max') && $request->expenses_max != '') {
+        Log::info('Expenses max filter detected:', ['expenses_max' => $request->expenses_max]);
+        $query->where('expenses', '<=', floatval($request->expenses_max));
+    }
+
+    // Filter by revenue range
+    if ($request->has('revenue_min') && $request->revenue_min != '') {
+        Log::info('Revenue min filter detected:', ['revenue_min' => $request->revenue_min]);
+        $query->where('revenue', '>=', floatval($request->revenue_min));
     }
 
     // Handle sorting
@@ -93,7 +149,7 @@ class InvoicesController extends Controller
     $sortDirection = $request->get('sort_direction', 'desc'); // Default descending
     
     // Validate sort parameters
-    $allowedSortFields = ['created_at', 'invoice_no', 'client_name', 'status', 'amount', 'due_date'];
+    $allowedSortFields = ['created_at', 'invoice_no', 'client_name', 'status', 'amount', 'due_date', 'date_issued', 'currency', 'expenses', 'revenue'];
     $allowedDirections = ['asc', 'desc'];
     
     if (!in_array($sortBy, $allowedSortFields)) {
@@ -421,6 +477,7 @@ public function cleanupOldDrafts()
 
 public function Modalcreate($task_id)
 {
+    // Validate task exists
     $task = Task::find($task_id);
     if (!$task) {
         abort(404, 'Task not found');
@@ -432,13 +489,12 @@ public function Modalcreate($task_id)
     $invoice = null;
     $invoiceId = null;
     $receipt = null;
-    $invoiceTasks = collect(); // Empty collection as default
-    $tempInvoiceNumber = null; // Add this for new invoices
+    $isDraft = false;
+    $invoiceTasks = collect();
     
     if ($taskInvoice) {
-        // Task is linked to an invoice - populate the data
+        // Task is linked to an invoice - load existing invoice data
         $invoiceId = $taskInvoice->invoice_id;
-        
         $invoice = Invoice::with(['client.address'])->find($invoiceId);
         
         if ($invoice) {
@@ -447,22 +503,19 @@ public function Modalcreate($task_id)
                 ->where('invoice_id', $invoiceId)
                 ->latest('created_at')
                 ->first();
+            
             // Get all tasks associated with this invoice
             $invoiceTasks = TaskInvoice::with(['task'])
                 ->where('invoice_id', $invoiceId)
                 ->get();
+            
             Log::info('Task is linked to existing invoice', [
                 'task_id' => $task_id,
                 'invoice_id' => $invoiceId,
                 'invoice_amount' => $invoice->amount,
                 'invoice_currency' => $invoice->currency,
                 'receipt_exists' => $receipt ? true : false,
-                'tasks_count' => $invoiceTasks->count(),
-                'tasks' => $invoiceTasks->map(fn($taskInvoice) => [
-                    'task_id' => $taskInvoice->task_id,
-                    'task_name' => $taskInvoice->task->name ?? 'N/A',
-                    'task_status' => $taskInvoice->task->status ?? 'N/A',
-                ])
+                'tasks_count' => $invoiceTasks->count()
             ]);
         } else {
             Log::warning('TaskInvoice relationship exists but Invoice not found', [
@@ -471,30 +524,49 @@ public function Modalcreate($task_id)
             ]);
         }
     } else {
-        // Task is not linked to any invoice - generate temp invoice number for new invoice
+        // Task is not linked to any invoice - create a new draft invoice object
         $tempInvoiceNumber = $this->generateTempInvoiceNumber();
         
-        Log::info('Task is not linked to any invoice - creating new', [
+        $invoice = (object) [
+            'id' => null,
+            'invoice_no' => $tempInvoiceNumber,
+            'date_issued' => now()->toDateString(),
+            'user_id' => auth()->id(),
+            'status' => 'draft',
+            'currency' => 'USD',
+            'amount' => 0,
+            'is_draft' => true,
+        ];
+        
+        $isDraft = true;
+        
+        Log::info('Task is not linked to any invoice - creating new draft', [
             'task_id' => $task_id,
             'temp_invoice_number' => $tempInvoiceNumber
         ]);
+    }
+    
+    // Only redirect if no invoice was loaded
+    if (!$invoice) {
+        return redirect()->route('invoices.createNew');
     }
     
     $clients = Client::all();
     $bankAccounts = BankAccount::all();
     $companyAddresses = CompanyAddress::all();
     
-    return view('invoices.creation-modal', compact(
-        'clients', 
-        'invoice', 
-        'invoiceId', 
-        'receipt', 
-        'bankAccounts', 
+    // Use the same view as regular create, but pass task-specific data
+    return view('invoices.creation', compact(
+        'clients',
+        'invoice',
+        'isDraft',
+        'invoiceId',
+        'receipt',
+        'bankAccounts',
         'companyAddresses',
-        'invoiceTasks',
         'task_id',
         'task',
-        'tempInvoiceNumber' // Pass the generated invoice number to the view
+        'invoiceTasks'
     ));
 }
     /**
@@ -773,8 +845,8 @@ public function destroy($id)
         })
         ->paginate(10); // Adjust pagination as needed
 
-    // Return the filtered table rows and pagination links
-    $tableRows = view('invoices.table_rows', compact('invoices'))->render();
+    // Return the filtered table using consolidated component
+    $tableRows = view('invoices.table', compact('invoices'))->render();
     $pagination = $invoices->links();
 
     return response()->json([
@@ -867,9 +939,9 @@ public function destroy($id)
             });
         }
         
-        $invoices = $query->get();
+        $invoices = $query->paginate(10);
         
-        return view('invoices.invoices-table-body', compact('invoices'))->render();
+        return view('invoices.table', compact('invoices'))->render();
     }
     public function storeReceipt(Request $request)
 {
@@ -1045,6 +1117,8 @@ private function validateReceiptRequest(Request $request)
         'existing_media.*' => 'nullable|integer|exists:receipt_media,id',
         'existing_media_desc' => 'nullable|array',
         'existing_media_desc.*' => 'nullable|string|max:255',
+        'deleted_media' => 'nullable|array',
+        'deleted_media.*' => 'nullable|integer|exists:receipt_media,id',
         'bank_account_id' => 'required|exists:bank_accounts,id',
         'task_id' => 'nullable|integer|exists:tasks,id',
         'company_address_id' => 'required|exists:company_addresses,id'
@@ -1538,8 +1612,50 @@ private function handleMediaFiles(Request $request, Receipt $receipt)
     $result = [
         'existing_updated' => 0,
         'new_uploaded' => 0,
-        'new_files' => []
+        'new_files' => [],
+        'deleted_count' => 0
     ];
+
+    // Handle deleted media first
+    if ($request->has('deleted_media') && is_array($request->deleted_media)) {
+        foreach ($request->deleted_media as $mediaId) {
+            $media = ReceiptMedia::find($mediaId);
+            
+            if ($media && $media->receipt_id === $receipt->id) {
+                // Delete the file from storage
+                if ($media->receipt_media && Storage::disk('public')->exists($media->receipt_media)) {
+                    Storage::disk('public')->delete($media->receipt_media);
+                    
+                    Log::info('Deleted media file from storage', [
+                        'media_id' => $mediaId,
+                        'path' => $media->receipt_media
+                    ]);
+                }
+                
+                // Delete the database record
+                $media->delete();
+                $result['deleted_count']++;
+                
+                Log::info('Deleted receipt media record', [
+                    'media_id' => $mediaId,
+                    'receipt_id' => $receipt->id
+                ]);
+                
+                // Log activity
+                Activity::create([
+                    'user_id' => Auth::id(),
+                    'type' => 'receipt',
+                    'action' => 'media_deleted',
+                    'description' => "Deleted receipt media #{$mediaId}",
+                    'metadata' => [
+                        'receipt_id' => $receipt->id,
+                        'media_id' => $mediaId,
+                        'file_path' => $media->receipt_media,
+                    ]
+                ]);
+            }
+        }
+    }
 
     // Handle existing media updates
     if ($request->has('existing_media') && is_array($request->existing_media)) {

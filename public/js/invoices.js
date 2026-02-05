@@ -4,7 +4,7 @@ $(document).ready(function() {
     // Update active filters indicator
     function updateActiveFiltersIndicator() {
         let activeFilters = 0;
-        const filterParams = ['search', 'client_id', 'status', 'currency', 'date_from', 'date_to', 'gross_month', 'amount_min', 'amount_max', 'sort_by', 'sort_direction'];
+        const filterParams = ['search', 'client_id', 'status', 'currency', 'date_from', 'date_to', 'gross_month', 'amount_min', 'amount_max', 'sort_by', 'sort_direction', 'expenses_min', 'expenses_max', 'revenue_min'];
         
         filterParams.forEach(param => {
             const value = new URLSearchParams(window.location.search).get(param);
@@ -26,19 +26,51 @@ $(document).ready(function() {
     // Initialize active filters indicator
     updateActiveFiltersIndicator();
 
+    // Clear all filters
+    $('#clearFiltersBtn').on('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        
+        $('#filterForm')[0].reset();
+        window.location.href = '{{ route("invoices.index") }}';
+    });
+
+    // Prevent form submission on button clicks (except submit button)
+    $('#filterForm').on('click', 'button:not([type="submit"])', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        return false;
+    });
+
     // Form submission
     $('#filterForm').on('submit', function(e) {
         e.preventDefault();
+        
+        // Collect multiple status checkboxes
+        const statuses = [];
+        $('input[name="statuses[]"]:checked').each(function() {
+            statuses.push($(this).val());
+        });
         
         // Remove empty parameters
         const formData = new FormData(this);
         const params = new URLSearchParams();
         
         for (let [key, value] of formData.entries()) {
+            if (key === 'statuses[]') {
+                // Skip, we'll handle it separately
+                continue;
+            }
             if (value.trim() !== '') {
                 params.append(key, value);
             }
         }
+        
+        // Add selected statuses
+        statuses.forEach(status => {
+            params.append('statuses[]', status);
+        });
         
         // Redirect with clean URL
         const url = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
@@ -102,6 +134,21 @@ $(document).ready(function() {
         }
     });
 
+    // Expenses range validation
+    $('#expensesMin, #expensesMax').on('change', function() {
+        const minVal = parseFloat($('#expensesMin').val()) || 0;
+        const maxVal = parseFloat($('#expensesMax').val()) || Infinity;
+        
+        if (minVal > maxVal && maxVal !== Infinity) {
+            $(this).addClass('is-invalid');
+            $(this).siblings('.invalid-feedback').remove();
+            $(this).after('<div class="invalid-feedback">Minimum expenses cannot be greater than maximum expenses.</div>');
+        } else {
+            $(this).removeClass('is-invalid');
+            $(this).siblings('.invalid-feedback').remove();
+        }
+    });
+
     // Date range validation
     $('#dateFrom, #dateTo').on('change', function() {
         const fromDate = $('#dateFrom').val();
@@ -117,82 +164,110 @@ $(document).ready(function() {
         }
     });
 
-    // Quick filter buttons
-    $('#quickFilterToday').click(function() {
-        const today = new Date().toISOString().split('T')[0];
-        $('#dateFrom, #dateTo').val(today);
-        $(this).addClass('active').siblings().removeClass('active');
+    // Quick amount filter buttons
+    $('.quick-amount-btn').on('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        
+        const minAmount = $(this).data('min');
+        const maxAmount = $(this).data('max');
+        
+        $('#amountMin').val(minAmount);
+        $('#amountMax').val(maxAmount);
+        
+        // Visual feedback
+        $('.quick-amount-btn').removeClass('active');
+        $(this).addClass('active');
+        
+        return false;
     });
 
-    $('#quickFilterWeek').click(function() {
+    // Quick filter buttons for date ranges
+    $('#quickFilterToday').on('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        
+        const today = new Date().toISOString().split('T')[0];
+        $('#dateFrom').val(today);
+        $('#dateTo').val(today);
+        $('.quick-filter-btn').removeClass('active');
+        $(this).addClass('active');
+        
+        return false;
+    });
+
+    $('#quickFilterWeek').on('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        
         const today = new Date();
         const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
         
         $('#dateFrom').val(weekAgo.toISOString().split('T')[0]);
         $('#dateTo').val(today.toISOString().split('T')[0]);
-        $(this).addClass('active').siblings().removeClass('active');
+        $('.quick-filter-btn').removeClass('active');
+        $(this).addClass('active');
+        
+        return false;
     });
 
-    $('#quickFilterMonth').click(function() {
+    $('#quickFilterMonth').on('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        
         const today = new Date();
         const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
         
         $('#dateFrom').val(monthStart.toISOString().split('T')[0]);
         $('#dateTo').val(today.toISOString().split('T')[0]);
-        $(this).addClass('active').siblings().removeClass('active');
+        $('.quick-filter-btn').removeClass('active');
+        $(this).addClass('active');
+        
+        return false;
     });
 
-    $('#quickFilterYear').click(function() {
+    $('#quickFilterYear').on('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        
         const today = new Date();
         const yearStart = new Date(today.getFullYear(), 0, 1);
         
         $('#dateFrom').val(yearStart.toISOString().split('T')[0]);
         $('#dateTo').val(today.toISOString().split('T')[0]);
-        $(this).addClass('active').siblings().removeClass('active');
+        $('.quick-filter-btn').removeClass('active');
+        $(this).addClass('active');
+        
+        return false;
     });
 
     // Reset quick filter buttons when dates are manually changed
     $('#dateFrom, #dateTo').on('change', function() {
-        $('.btn-group .btn').removeClass('active');
-    });
-
-    // Modal enhancement - remember scroll position
-    $('#filterModal').on('shown.bs.modal', function() {
-        // Focus on search input for better UX
-        $('#searchFilter').focus();
-    });
-
-    // Keyboard shortcuts
-    $(document).on('keydown', function(e) {
-        // Ctrl+F or Cmd+F to open filter modal
-        if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
-            e.preventDefault();
-            $('#filterModal').modal('show');
-        }
-        
-        // Escape to close modal
-        if (e.key === 'Escape' && $('#filterModal').hasClass('show')) {
-            $('#filterModal').modal('hide');
-        }
+        $('.quick-filter-btn').removeClass('active');
     });
 
     // Auto-save form state to localStorage for better UX
-    $('#filterForm input, #filterForm select').on('change', function() {
+    $('#filterForm input, #filterForm select, input[name="statuses[]"]').on('change', function() {
         const formData = {};
         $('#filterForm').serializeArray().forEach(item => {
-            if (item.value) formData[item.name] = item.value;
+            if (item.value) {
+                if (formData[item.name]) {
+                    if (!Array.isArray(formData[item.name])) {
+                        formData[item.name] = [formData[item.name]];
+                    }
+                    formData[item.name].push(item.value);
+                } else {
+                    formData[item.name] = item.value;
+                }
+            }
         });
         localStorage.setItem('invoiceFilters', JSON.stringify(formData));
     });
-
-    // Load saved filters on page load (optional feature)
-    const savedFilters = localStorage.getItem('invoiceFilters');
-    if (savedFilters && Object.keys(new URLSearchParams(window.location.search)).length === 0) {
-        const filters = JSON.parse(savedFilters);
-        Object.entries(filters).forEach(([name, value]) => {
-            $(`[name="${name}"]`).val(value);
-        });
-    }
 });
 $(document).ready(function () {
     console.log('=== INVOICE MANAGEMENT SCRIPT STARTING ===');

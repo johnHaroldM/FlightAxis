@@ -19,76 +19,24 @@
 </div>
 
 <table class="table table-striped table-hover">
-    <thead>
-        <tr>
-            <th width="50">
-                <input type="checkbox" class="form-check-input" id="select-all">
-            </th>
-            <th>Invoice #</th>
-            <th>Client</th>
-            <th>Date Issued</th>
-            <th>Currency</th>
-            <th>Amount</th>
-            <th>Status</th>
-            <th>Actions</th>
-        </tr>
-    </thead>
+    @include('invoices._table-header', ['includeCheckbox' => true, 'isDeleted' => true])
     <tbody>
         @forelse($deletedInvoices as $invoice)
+            @include('invoices._table-row', ['invoice' => $invoice, 'isDeleted' => true])
+        @empty
             <tr>
-                <td>
-                    <input type="checkbox" class="form-check-input invoice-checkbox" 
-                           value="{{ $invoice->id }}" 
-                           data-invoice-no="{{ $invoice->invoice_no }}"
-                           data-client="{{ $invoice->client->client_name ?? 'Unknown Client' }}">
-                </td>
-                <td>{{ $invoice->invoice_no }}</td>
-                <td>{{ $invoice->client->client_name ?? 'Unknown Client' }}</td>
-                <td>{{ date('M d, Y', strtotime($invoice->date_issued)) }}</td>
-                <td>{{ $invoice->currency }} </td>
-                <td>{{ number_format($invoice->amount, 2) }}</td>
-                <td>
-                    @php
-                        $statusClass = [
-                            'draft' => 'bg-secondary',
-                            'sent' => 'bg-primary',
-                            'paid' => 'bg-success',
-                            'overdue' => 'bg-danger',
-                            'cancelled' => 'bg-warning'
-                        ][$invoice->status] ?? 'bg-secondary';
-                    @endphp
-                    <span class="badge {{ $statusClass }}">{{ ucfirst($invoice->status) }}</span>
-                </td>
-                <td>
-                    <div class="btn-group" role="group">
-                        <button type="button" class="btn btn-sm btn-info restore-invoice" data-id="{{ $invoice->id }}">
-                            <i class="bi bi-arrow-clockwise"></i> 
-                        </button>
-                        @if(userHasPermission('delete_invoice'))
-                        <button type="button" class="btn btn-sm btn-danger permanent-delete-invoice" 
-                                data-id="{{ $invoice->id }}" 
-                                data-invoice-no="{{ $invoice->invoice_no }}"
-                                data-client="{{ $invoice->client->client_name ?? 'Unknown Client' }}">
-                            <i class="bi bi-trash3"></i>
-                        </button>
+                <td colspan="8" class="text-center text-muted py-5">
+                    <i class="bi bi-file-earmark-x fs-1 d-block mb-2"></i>
+                    <strong>No data found</strong>
+                    <p class="mt-2 mb-0">
+                        @if(!empty($search))
+                            No deleted invoices found matching "{{ $search }}"
+                        @else
+                            There are no deleted invoices available at the moment.
                         @endif
-                    </div>
+                    </p>
                 </td>
             </tr>
-        @empty
-        <tr>
-            <td colspan="8" class="text-center text-muted py-5">
-                <i class="bi bi-file-earmark-x fs-1 d-block mb-2"></i>
-                <strong>No data found</strong>
-                <p class="mt-2 mb-0">
-                    @if(!empty($search))
-                        No deleted invoices found matching "{{ $search }}"
-                    @else
-                        There are no deleted invoices available at the moment.
-                    @endif
-                </p>
-            </td>
-        </tr>
         @endforelse
     </tbody>
 </table>

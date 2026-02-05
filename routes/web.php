@@ -69,7 +69,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/invoices/{id}/restore', [InvoicesController::class, 'restore'])->name('invoices.restore');
     Route::get('/filter-invoices', [InvoicesController::class, 'filterInvoices']);
     Route::post('/invoices/bulk-delete', [InvoicesController::class, 'bulkDelete'])->name('invoices.bulk-delete');
-Route::get('/create', [InvoicesController::class, 'create'])->name('invoices.create');
+    Route::get('/create', [InvoicesController::class, 'create'])->name('invoices.create');
     Route::post('/create-new', [InvoicesController::class, 'createNew'])->name('invoices.createNew');
     Route::post('/save-draft/{draftId}', [InvoicesController::class, 'saveDraftInvoice'])->name('invoices.saveDraft');
     Route::post('/auto-save-draft/{draftId}', [InvoicesController::class, 'autoSaveDraft'])->name('invoices.autoSaveDraft');

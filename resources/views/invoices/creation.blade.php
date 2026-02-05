@@ -726,6 +726,9 @@
                 <input type="hidden" id="expenses" name="expenses" value="{{ isset($receipt) ? $receipt->expenses : ($invoice->expenses ?? 0) }}">
                 <input type="hidden" id="revenue" name="revenue" value="{{ isset($receipt) ? $receipt->revenue : ($invoice->revenue ?? 0) }}">
                 <input type="hidden" id="description" name="description" value="{{ isset($receipt) ? $receipt->description : ($invoice->description ?? '') }}">
+                @if(isset($task_id))
+                    <input type="hidden" id="task_id" name="task_id" value="{{ $task_id }}">
+                @endif
                 
                 <div class="footer">
                     <p class="small">Thank you for your business</p>
@@ -734,9 +737,9 @@
         </div>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.2.3/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="{{ asset('js/invoices.js') }}"></script>
 

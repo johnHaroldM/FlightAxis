@@ -348,7 +348,7 @@
                                     ['#4e73df', '#1cc88a', '#36b9cc', '#f6c23e', '#e74a3b', '#6f42c1', '#20c9a6', '#5a5c69', '#858796', '#75c9e6'][index] : 
                                     '#858796'
                                 }"></div>
-                                ${item.name}
+                                ${escapeHtml(item.name)}
                             </div>
                         </td>
                         <td class="text-end font-weight-bold">$${item.amount.toLocaleString()}</td>

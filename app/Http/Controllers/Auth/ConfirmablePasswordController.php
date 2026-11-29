@@ -24,11 +24,11 @@ class ConfirmablePasswordController extends Controller
      */
      public function store(Request $request): RedirectResponse
     {
-       // Validate credentials
+       // The confirm-password form only asks for the password; check it against the signed-in user.
     $credentials = $request->validate([
-        'email' => 'required|email',
         'password' => 'required',
     ]);
+    $credentials['email'] = $request->user()->email;
 
     // Attempt authentication
     if (Auth::attempt($credentials)) {
@@ -38,7 +38,7 @@ class ConfirmablePasswordController extends Controller
         if (method_exists($user, 'isInactive') && $user->isInactive()) {
             Auth::logout();
             return back()->withErrors([
-                'email' => 'Your account has been deactivated. Please contact an administrator.',
+                'password' => 'Your account has been deactivated. Please contact an administrator.',
             ]);
         }
 
@@ -54,7 +54,7 @@ class ConfirmablePasswordController extends Controller
 
     // If authentication fails
     return back()->withErrors([
-        'email' => 'The provided credentials do not match our records.',
+        'password' => 'The provided password is incorrect.',
     ]);
     }
 }

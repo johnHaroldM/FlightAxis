@@ -22,9 +22,10 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\UserCredentials;
 use App\Models\User;
-use Illuminate\Container\Attributes\Auth;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+use App\Http\Controllers\StoredFileController;
+use App\Support\StoredFiles;
 
 Route::get('/test', function () {
     return 'Laravel routing is working!';
@@ -41,8 +42,8 @@ Route::get('/dashboard', function () {
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
-Route::get('/load-invoice-modal', [InvoicesController::class, 'create'])->name('create.invoice');
-Route::get('/create/invoice/{task_id}', [InvoicesController::class, 'Modalcreate'])->name('create.modal.invoice');
+Route::get('/load-invoice-modal', [InvoicesController::class, 'create'])->middleware('auth')->name('create.invoice');
+Route::get('/create/invoice/{task_id}', [InvoicesController::class, 'Modalcreate'])->middleware('auth')->name('create.modal.invoice');
 
 
 Route::middleware('auth')->group(function () {
@@ -55,22 +56,23 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    // Throttled: a 6-digit OTP must not be guessable by brute force, and sending must not be spammable.
     Route::post('/profile/send-verification-otp', [ProfileController::class, 'sendEmailVerificationOtp'])
+        ->middleware('throttle:6,1')
         ->name('profile.send-verification-otp');
     Route::post('/profile/verify-email-otp', [ProfileController::class, 'verifyEmailWithOtp'])
+        ->middleware('throttle:6,1')
         ->name('profile.verify-email-otp');
-    // Client Routes
-    Route::get('clients/trashed', [ClientController::class, 'trashed'])->name('clients.trashed');
-    Route::resource('clients', ClientController::class);
-    
+
     // Invoice Routes
     Route::get('/invoices/filter', [InvoicesController::class, 'filter'])->name('invoices.filter');
     Route::get('/invoices/deleted', [InvoicesController::class, 'getDeletedInvoices'])->name('invoices.deleted');
     Route::post('/invoices/{id}/restore', [InvoicesController::class, 'restore'])->name('invoices.restore');
     Route::get('/filter-invoices', [InvoicesController::class, 'filterInvoices']);
     Route::post('/invoices/bulk-delete', [InvoicesController::class, 'bulkDelete'])->name('invoices.bulk-delete');
-    Route::get('/create', [InvoicesController::class, 'create'])->name('invoices.create');
-    Route::post('/create-new', [InvoicesController::class, 'createNew'])->name('invoices.createNew');
+    // Route names must be unique: the resource below owns 'invoices.create' and GET /invoices/new owns 'invoices.createNew'.
+    Route::get('/create', [InvoicesController::class, 'create']);
+    Route::post('/create-new', [InvoicesController::class, 'createNew']);
     Route::post('/save-draft/{draftId}', [InvoicesController::class, 'saveDraftInvoice'])->name('invoices.saveDraft');
     Route::post('/auto-save-draft/{draftId}', [InvoicesController::class, 'autoSaveDraft'])->name('invoices.autoSaveDraft');
     Route::delete('/discard-draft/{draftId}', [InvoicesController::class, 'discardDraft'])->name('invoices.discardDraft');
@@ -112,20 +114,6 @@ Route::middleware('auth')->group(function () {
      //Activity routes
     Route::get('/employee/recent-activity', [Activity::class, 'getRecentActivity']);
 
-    // Dashboard Routes
-    Route::get('/dashboard/revenue', [DashboardController::class, 'getRevenueData']);
-    Route::get('/dashboard/overdue', [DashboardController::class, 'getOverdueInvoices']);
-    Route::get('/dashboard/categories', [DashboardController::class, 'getCategoryBreakdown']);
-    Route::get('/dashboard/clients', [DashboardController::class, 'getTopClients']);
-    Route::get('/dashboard/recent', [DashboardController::class, 'getRecentInvoices']);
-    Route::get('/dashboard/all', [DashboardController::class, 'getDashboardData']);
-    Route::get('/dashboard/revenue-data', [DashboardController::class, 'RevenueData']);
-    Route::get('/revenue-analysis', [DashboardController::class, 'showAnalysis'])->name('revenue.analysis');
-    Route::get('/invoices/month/{month}', [DashboardController::class, 'showInvoicesByMonth'])->name('invoices.month');
-    Route::get('/services-breakdown', [DashboardController::class, 'showServicesBreakdown'])->name('services.breakdown');
-    Route::get('/api/services-breakdown', [DashboardController::class, 'getCategoryBreakdown'])->name('services.breakdown');
-    Route::resource('bank-accounts', BankAccountController::class);
-
 
 
 // Soft delete PDF file
@@ -143,6 +131,11 @@ Route::middleware('auth')->group(function () {
     Route::delete('/pdf/empty-trash', [InvoicesController::class, 'emptyTrash'])->name('pdf.empty-trash');
     // Get only trashed PDFs
     Route::get('/pdf/trashed/{receiptId}', [InvoicesController::class, 'getTrashedPDFs'])->name('pdf.trashed');
+
+    // Invoice PDFs and receipt attachments live in private storage and are only served here,
+    // to admins and the invoice's owner (they used to be public files under /storage/...).
+    Route::get('/files/invoice-pdfs/{receiptFile}', [StoredFileController::class, 'invoicePdf'])->name('files.invoice-pdf');
+    Route::get('/files/receipt-media/{receiptMedia}', [StoredFileController::class, 'receiptMedia'])->name('files.receipt-media');
     
      Route::get('/import-progress/{id}', [CsvImportExportController::class, 'checkImportProgress'])->name('import.progress');
     Route::get('/import-history', [CsvImportExportController::class, 'getImportHistory'])->name('import.history');
@@ -159,7 +152,7 @@ Route::get('expense-media/{media}/view', function(ExpenseMedia $media) {
         abort(403, 'Unauthorized action.');
     }
     
-    return Storage::response($media->file_path, $media->original_name);
+    return StoredFiles::response($media->file_path, $media->original_name);
 })->name('expenses.media.view');
 
 Route::get('expense-media/{media}/download', function(ExpenseMedia $media) {
@@ -168,18 +161,37 @@ Route::get('expense-media/{media}/download', function(ExpenseMedia $media) {
         abort(403, 'Unauthorized action.');
     }
     
-    return Storage::download($media->file_path, $media->original_name);
+    return StoredFiles::response($media->file_path, $media->original_name, download: true);
 })->name('expenses.media.download');
 
 });
 Route::middleware('admin')->group(function () {
+    // Admin-only, matching the sidebar (it shows these to admins only). They used to sit in the
+    // plain 'auth' group, so any logged-in account could edit clients and the company bank
+    // accounts printed on invoices, or read company-wide revenue.
+    Route::get('clients/trashed', [ClientController::class, 'trashed'])->name('clients.trashed');
+    Route::resource('clients', ClientController::class);
+    Route::resource('bank-accounts', BankAccountController::class);
+    Route::get('/dashboard/revenue', [DashboardController::class, 'getRevenueData']);
+    Route::get('/dashboard/overdue', [DashboardController::class, 'getOverdueInvoices']);
+    Route::get('/dashboard/categories', [DashboardController::class, 'getCategoryBreakdown']);
+    Route::get('/dashboard/clients', [DashboardController::class, 'getTopClients']);
+    Route::get('/dashboard/recent', [DashboardController::class, 'getRecentInvoices']);
+    Route::get('/dashboard/all', [DashboardController::class, 'getDashboardData']);
+    Route::get('/dashboard/revenue-data', [DashboardController::class, 'RevenueData']);
+    Route::get('/revenue-analysis', [DashboardController::class, 'showAnalysis'])->name('revenue.analysis');
+    Route::get('/invoices/month/{month}', [DashboardController::class, 'showInvoicesByMonth'])->name('invoices.month');
+    Route::get('/services-breakdown', [DashboardController::class, 'showServicesBreakdown'])->name('services.breakdown');
+    Route::get('/api/services-breakdown', [DashboardController::class, 'getCategoryBreakdown'])->name('api.services.breakdown');
+
     Route::get('invoices/templates', [DashboardController::class, 'templates'])->name('invoices.templates');
 Route::patch('/users/{user}/toggle-status', [UserUpdateRoleController::class, 'toggleStatus'])->name('users.toggle-status');
     Route::resource('admin/roles', RoleController::class);
     Route::resource('admin/permissions', PermissionController::class)->only(['index', 'store', 'destroy']);
-    Route::get('admin/users', [UserRoleController::class, 'index'])->name('users.index');
+    Route::get('admin/users', [UserRoleController::class, 'index'])->name('admin.users.index');
     Route::post('admin/users/{id}/update-role', [UserRoleController::class, 'update'])->name('users.updateRole');
-    Route::resource('tasks', TaskController::class);
+    // GET /tasks is the authenticated JSON task list (getAvailableTasks) above; don't let the resource take it over.
+    Route::resource('tasks', TaskController::class)->except(['index']);
     Route::get('/api/clients', [DashboardController::class, 'getClients']);
     Route::get('/api/clients/{clientId}/invoice-status', [DashboardController::class, 'getClientInvoiceStatus']);
     Route::resource('company-addresses', CompanyAddressController::class);
@@ -215,7 +227,7 @@ Route::patch('/users/{user}/toggle-status', [UserUpdateRoleController::class, 't
     Route::get('/client-leaderboard/data', [ClientLeaderboardController::class, 'getData'])->name('client-leaderboard.data');
     Route::get('/client-leaderboard/export', [ClientLeaderboardController::class, 'export'])->name('client-leaderboard.export');
         // Your existing trashed route
-    Route::get('trashed', [ClientController::class, 'trashed'])->name('clients.trashed');
+    Route::get('trashed', [ClientController::class, 'trashed']);
     Route::delete('clients/trashed/{id}', [ClientController::class, 'forceDelete'])->name('clients.forceDelete');
     Route::delete('clients/{client}', [ClientController::class, 'destroy'])->name('clients.destroy');
 

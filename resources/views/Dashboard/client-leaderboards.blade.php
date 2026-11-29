@@ -386,11 +386,11 @@ class ClientLeaderboard {
                     <div class="d-flex align-items-center">
                         <div class="me-3">
                             <div class="d-flex align-items-center justify-content-center rounded-circle bg-primary bg-opacity-10 text-primary fw-bold" style="width: 48px; height: 48px;">
-                                ${client.name.substr(0, 2)}
+                                ${escapeHtml(client.name.substr(0, 2))}
                             </div>
                         </div>
                         <div>
-                            <div class="fw-medium">${client.name}</div>
+                            <div class="fw-medium">${escapeHtml(client.name)}</div>
                             <small class="text-muted">Client ID: ${client.id}</small>
                         </div>
                     </div>
@@ -778,11 +778,11 @@ this.currentFilters = {
                     <div class="d-flex align-items-center">
                         <div class="me-3">
                             <div class="d-flex align-items-center justify-content-center rounded-circle bg-primary bg-opacity-10 text-primary fw-bold" style="width: 48px; height: 48px;">
-                                ${client.name.substr(0, 2)}
+                                ${escapeHtml(client.name.substr(0, 2))}
                             </div>
                         </div>
                         <div>
-                            <div class="fw-medium">${client.name}</div>
+                            <div class="fw-medium">${escapeHtml(client.name)}</div>
                             <small class="text-muted">Client ID: ${client.id}</small>
                         </div>
                     </div>

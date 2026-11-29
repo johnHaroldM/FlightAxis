@@ -21,7 +21,7 @@ class Receipt extends Model
         'payment_terms',
         'grand_total',
         'subtotal',
-        'included_vat',
+        'include_vat',
         'vat_amount'
     ];
     

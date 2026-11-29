@@ -40,7 +40,7 @@ class Activity extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to retrieve recent activity',
-                'error' => $e->getMessage()
+                'error' => $this->errorMessage($e)
             ], 500);
         }
     }

@@ -37,10 +37,10 @@ class ExpenseMedia extends Model
         return strpos($this->mime_type, 'image/') === 0;
     }
 
-    // Helper method to get file URL
+    // URL of the file: served through an owner-checked route (the file itself lives in private storage).
     public function getFileUrl()
     {
-         return asset('storage/' . $this->file_path);
+        return route('expenses.media.view', $this);
     }
 
     // Helper method to get file size in human readable format

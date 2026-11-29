@@ -15,13 +15,14 @@ use App\Models\ReceiptMedia;
 use App\Models\Task;
 use App\Models\TaskInvoice;
 use App\Services\CurrencyConversionService;
+use App\Support\InvoiceAccess;
+use App\Support\StoredFiles;
 use Barryvdh\DomPDF\PDF;
 use App\Traits\ChecksDynamicPermissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -33,6 +34,49 @@ class InvoicesController extends Controller
      * @return \Illuminate\Http\Response
      */
     use ChecksDynamicPermissions;
+
+    /**
+     * Ownership rule for invoices (see InvoiceAccess): admins may act on any invoice,
+     * everyone else only on invoices they created.
+     */
+    private function canAccessInvoice(?Invoice $invoice): bool
+    {
+        return InvoiceAccess::invoice(auth()->user(), $invoice);
+    }
+
+    private function authorizeInvoice(?Invoice $invoice): void
+    {
+        abort_unless($this->canAccessInvoice($invoice), 403, 'Unauthorized action.');
+    }
+
+    /** Receipts and their PDFs are authorized through the invoice they belong to. */
+    private function canAccessReceipt($receiptId): bool
+    {
+        return InvoiceAccess::receipt(auth()->user(), $receiptId);
+    }
+
+    /** Restrict an invoice query to the current user's invoices unless they are an admin. */
+    private function onlyOwnInvoices($query)
+    {
+        $user = auth()->user();
+
+        return $user && $user->isAdmin() ? $query : $query->where('user_id', optional($user)->id);
+    }
+
+    /** Restrict a ReceiptFile query to files of the current user's invoices unless they are an admin. */
+    private function onlyOwnReceiptFiles($query)
+    {
+        $user = auth()->user();
+
+        if ($user && $user->isAdmin()) {
+            return $query;
+        }
+
+        return $query->whereHas('receipt', function ($receipt) use ($user) {
+            $receipt->whereHas('invoice', fn ($invoice) => $invoice->withTrashed()->where('user_id', optional($user)->id));
+        });
+    }
+
    public function index(Request $request)
 {
     // Debug request data
@@ -163,8 +207,8 @@ class InvoicesController extends Controller
     // Apply sorting
     if ($sortBy === 'client_name') {
         // Sort by related client name
-        $query->leftJoin('clients', 'invoices.client_id', '=', 'clients.id')
-              ->orderBy('clients.client_name', $sortDirection)
+        $query->leftJoin('client', 'invoices.client_id', '=', 'client.id')
+              ->orderBy('client.client_name', $sortDirection)
               ->select('invoices.*');
     } else {
         // Sort by invoice fields
@@ -325,7 +369,7 @@ public function saveDraftInvoice(Request $request, $draftId)
         
         return response()->json([
             'success' => false,
-            'message' => 'Error saving invoice: ' . $e->getMessage()
+            'message' => $this->errorMessage($e, 'Error saving invoice.')
         ], 500);
     }
 }
@@ -638,7 +682,8 @@ public function show($id)
     public function edit($id)
     {
         $invoice = Invoice::findOrFail($id);
-        
+        $this->authorizeInvoice($invoice);
+
         if (request()->ajax()) {
             return response()->json($invoice);
         }
@@ -652,6 +697,10 @@ public function updateExpenses(Request $request, $id)
 {
     try {
         $invoice = Invoice::findOrFail($id);
+
+        if (! $this->canAccessInvoice($invoice)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized action.'], 403);
+        }
 
         $oldExpenses = $invoice->expenses;
         $newExpenses = $request->expenses ?? 0;
@@ -702,7 +751,7 @@ public function updateExpenses(Request $request, $id)
         return response()->json([
             'success' => false,
             'message' => 'Failed to update expenses',
-            'error' => $e->getMessage()
+            'error' => $this->errorMessage($e)
         ], 500);
     }
 }
@@ -716,11 +765,12 @@ public function updateExpenses(Request $request, $id)
     public function update(Request $request, $id)
     {
         $invoice = Invoice::findOrFail($id);
-        
+        $this->authorizeInvoice($invoice);
+
         $validator = Validator::make($request->all(), [
             'invoice_no' => 'required|unique:invoices,invoice_no,' . $id,
             'date_issued' => 'required|date',
-            'client_id' => 'required|exists:clients,id',
+            'client_id' => 'required|exists:client,id',
             'currency' => 'required|string|max:3',
             'amount' => 'required|numeric|min:0',
             'status' => 'required|in:Done,Offset,Revised,Billed,Cancelled',
@@ -777,9 +827,10 @@ public function bulkDelete(Request $request)
         //     ], 403);
         // }
 
-        // Get invoices to be deleted (for logging purposes if needed)
-        $invoices = Invoice::whereIn('id', $invoiceIds)->get();
-        
+        // Get invoices to be deleted (for logging purposes if needed).
+        // Non-admins can only delete their own invoices; other IDs are ignored.
+        $invoices = $this->onlyOwnInvoices(Invoice::whereIn('id', $invoiceIds))->get();
+
         if ($invoices->isEmpty()) {
             return response()->json([
                 'success' => false,
@@ -788,7 +839,7 @@ public function bulkDelete(Request $request)
         }
 
         // Delete the invoices
-        $deletedCount = Invoice::whereIn('id', $invoiceIds)->delete();
+        $deletedCount = Invoice::whereIn('id', $invoices->pluck('id'))->delete();
 
         // Log the bulk deletion if you have logging enabled
         // Log::info('Bulk invoice deletion', [
@@ -827,6 +878,7 @@ public function bulkDelete(Request $request)
 public function destroy($id)
 {
     $invoice = Invoice::findOrFail($id);
+    $this->authorizeInvoice($invoice);
     $invoice->delete();
     
     return response()->json(['success' => true, 'message' => 'Invoice deleted successfully']);
@@ -861,8 +913,8 @@ public function destroy($id)
     $search = $request->get('search', '');
     $page = $request->get('page', 1);
     
-    // Build the query for soft-deleted invoices
-    $query = Invoice::onlyTrashed()->with('client');
+    // Build the query for soft-deleted invoices (non-admins only see their own, like the main list)
+    $query = $this->onlyOwnInvoices(Invoice::onlyTrashed()->with('client'));
     
     // Apply search filter if provided
     if (!empty($search)) {
@@ -900,6 +952,7 @@ public function destroy($id)
     public function restore($id)
     {
         $invoice = Invoice::onlyTrashed()->findOrFail($id);
+        $this->authorizeInvoice($invoice);
         $invoice->restore();
     
         return response()->json(['success' => true, 'message' => 'Invoice restored successfully.']);
@@ -913,7 +966,8 @@ public function destroy($id)
     
         // Find the invoice
         $invoice = Invoice::findOrFail($id);
-    
+        $this->authorizeInvoice($invoice);
+
         // Update the status
         $invoice->status = $request->status;
         $invoice->save();
@@ -922,7 +976,8 @@ public function destroy($id)
     }
     public function filterInvoices(Request $request)
     {
-        $query = Invoice::with('client');
+        // Non-admins only see their own invoices, like the main list.
+        $query = $this->onlyOwnInvoices(Invoice::with('client'));
         
         if ($request->client_id) {
             $query->where('client_id', $request->client_id);
@@ -1049,7 +1104,7 @@ private function storeReceiptForDraft(Request $request, $draftId, $validated)
         
         return response()->json([
             'success' => false,
-            'message' => 'Error saving receipt data: ' . $e->getMessage()
+            'message' => $this->errorMessage($e, 'Error saving receipt data.')
         ], 500);
     }
 }
@@ -1623,8 +1678,8 @@ private function handleMediaFiles(Request $request, Receipt $receipt)
             
             if ($media && $media->receipt_id === $receipt->id) {
                 // Delete the file from storage
-                if ($media->receipt_media && Storage::disk('public')->exists($media->receipt_media)) {
-                    Storage::disk('public')->delete($media->receipt_media);
+                if ($media->receipt_media && StoredFiles::exists($media->receipt_media)) {
+                    StoredFiles::delete($media->receipt_media);
                     
                     Log::info('Deleted media file from storage', [
                         'media_id' => $mediaId,
@@ -1746,13 +1801,14 @@ private function handleMediaFiles(Request $request, Receipt $receipt)
  */
 private function processNewMediaFile($file, $index, Request $request, Receipt $receipt, $uploadBatchId)
 {
-    // Generate unique filename
-    $extension = $file->getClientOriginalExtension();
+    // Generate unique filename. The extension comes from the file's real content (validation limits it
+    // to jpeg/png/pdf): the client-supplied one let image data be stored as e.g. .html on the public disk.
+    $extension = $file->extension();
     $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
     $filename = $originalName . '_' . uniqid() . '_' . microtime(true) . '.' . $extension;
     
-    // Store the file
-    $path = $file->storeAs('receipt_media', $filename, 'public');
+    // Store the file on the private disk; it is served through an authorized route (StoredFileController).
+    $path = $file->storeAs('receipt_media', $filename, StoredFiles::DISK);
     
     // Check for duplicates
     if ($this->isDuplicateMedia($receipt, $path, $originalName)) {
@@ -1917,7 +1973,7 @@ private function handleTransactionError(\Exception $e, Request $request, string 
     return response()->json([
         'success' => false,
         'message' => "Failed to {$operation} receipt",
-        'error' => $e->getMessage()
+        'error' => $this->errorMessage($e)
     ], 500);
 }
 public function generatePDF($receiptId)
@@ -1935,21 +1991,23 @@ public function generatePDF($receiptId)
         return abort(404, 'Receipt not found');
     }
 
+    abort_unless($this->canAccessReceipt($receipt->id), 403, 'Unauthorized action.');
+
     // Log media info for debugging
     Log::info("Receipt Media Count: " . $receipt->receiptMedia->count());
     foreach ($receipt->receiptMedia as $index => $media) {
-        $fullPath = storage_path('app/public/' . $media->receipt_media);
-        Log::info("Media {$index}: {$media->receipt_media}, Exists: " . (file_exists($fullPath) ? 'YES' : 'NO'));
+        Log::info("Media {$index}: {$media->receipt_media}, Exists: " . (StoredFiles::exists($media->receipt_media) ? 'YES' : 'NO'));
     }
 
+    // Log only IDs: full bank-account records (account numbers) must not end up in log files.
     if ($receipt->bankAccount) {
-        Log::info('Bank account info:', $receipt->bankAccount->toArray());
+        Log::info('Bank account used for receipt PDF', ['bank_account_id' => $receipt->bankAccount->id]);
     } else {
         Log::info('No bank account info found for this receipt.');
     }
 
     if ($receipt->invoice && $receipt->invoice->companyAddress) {
-        Log::info('Company address info:', $receipt->invoice->companyAddress->toArray());
+        Log::info('Company address used for receipt PDF', ['company_address_id' => $receipt->invoice->companyAddress->id]);
     } else {
         Log::info('No company address found for this receipt.');
     }
@@ -1975,16 +2033,16 @@ public function generatePDF($receiptId)
 
             $fileName = "{$invoiceNo}_ver_{$nextVersion}.pdf";
             $relativePath = 'receipts/' . $fileName;
-            $fullStoragePath = storage_path('app/public/' . $relativePath);
+            $fullStoragePath = StoredFiles::newPath($relativePath);
 
             Log::info("Generating NEW PDF version {$nextVersion} for invoice {$invoiceNo}");
 
             // Pre-process media to avoid issues during PDF generation
             $processedMedia = [];
             foreach ($receipt->receiptMedia as $index => $media) {
-                $fullPath = storage_path('app/public/' . $media->receipt_media);
+                $fullPath = StoredFiles::absolutePath($media->receipt_media);
                 $isImage = $this->isImageFile($media->receipt_media);
-                $exists = file_exists($fullPath);
+                $exists = $fullPath !== null;
                 
                 $processedMedia[] = [
                     'original' => $media,
@@ -2010,7 +2068,7 @@ public function generatePDF($receiptId)
             // Configure DomPDF options for better image handling
             $pdf = app('dompdf.wrapper');
             $pdf->getDomPDF()->getOptions()->set('isRemoteEnabled', false);
-            $pdf->getDomPDF()->getOptions()->set('isPhpEnabled', true);
+            $pdf->getDomPDF()->getOptions()->set('isPhpEnabled', false); // no template uses inline PHP; keep DomPDF from ever executing it
             $pdf->getDomPDF()->getOptions()->set('debugKeepTemp', false);
             
             // Load view with processed data
@@ -2019,8 +2077,8 @@ public function generatePDF($receiptId)
             // Generate PDF output
             $pdfOutput = $pdf->output();
             
-            // Save to storage
-            Storage::disk('public')->put($relativePath, $pdfOutput);
+            // Save to private storage (served through StoredFileController, never as a public file)
+            StoredFiles::put($relativePath, $pdfOutput);
 
             // Create database record within the transaction
             ReceiptFile::create([
@@ -2054,15 +2112,11 @@ public function generatePDF($receiptId)
             'trace' => $e->getTraceAsString()
         ]);
         
-        return abort(500, 'PDF generation failed: ' . $e->getMessage());
+        return abort(500, $this->errorMessage($e, 'PDF generation failed.'));
     }
 }
 private function getNextVersionNumber($invoiceNo, $existingFiles)
 {
-    if ($existingFiles->isEmpty()) {
-        return 1;
-    }
-    
     $maxVersion = 0;
     foreach ($existingFiles as $file) {
         if (preg_match('/ver_(\d+)\.pdf$/', $file->file_path, $matches)) {
@@ -2072,8 +2126,15 @@ private function getNextVersionNumber($invoiceNo, $existingFiles)
             }
         }
     }
-    
-    return $maxVersion + 1;
+
+    // $existingFiles skips trashed versions, whose files are still on disk (and can be restored).
+    // Never reuse a filename that exists, or generating a PDF would overwrite that version.
+    $next = $maxVersion + 1;
+    while (StoredFiles::exists("receipts/{$invoiceNo}_ver_{$next}.pdf")) {
+        $next++;
+    }
+
+    return $next;
 }
 private function generateNewPdf($targetReceipt, $invoiceNo, $receiptIds, $existingFiles)
 {
@@ -2094,7 +2155,6 @@ private function generateNewPdf($targetReceipt, $invoiceNo, $receiptIds, $existi
     // Create filename with invoice number and version
     $fileName = "{$invoiceNo}_ver_{$nextVersion}.pdf";
     $relativePath = 'receipts/' . $fileName;
-    $publicUrl = asset('storage/' . $relativePath);
 
     // Pre-process media to avoid duplicates
     $processedMedia = $this->processReceiptMedia($targetReceipt);
@@ -2110,19 +2170,20 @@ private function generateNewPdf($targetReceipt, $invoiceNo, $receiptIds, $existi
     try {
         $pdf = app('dompdf.wrapper');
         $pdf->getDomPDF()->getOptions()->set('isRemoteEnabled', false);
-        $pdf->getDomPDF()->getOptions()->set('isPhpEnabled', true);
+        $pdf->getDomPDF()->getOptions()->set('isPhpEnabled', false); // no template uses inline PHP; keep DomPDF from ever executing it
         $pdf->getDomPDF()->getOptions()->set('debugKeepTemp', false);
         
         $pdf->loadView('pdf.invoice', $viewData);
         $pdfOutput = $pdf->output();
         
-        Storage::disk('public')->put($relativePath, $pdfOutput);
+        StoredFiles::put($relativePath, $pdfOutput);
 
         // Save a new entry
-        ReceiptFile::create([
+        $newFile = ReceiptFile::create([
             'receipt_id' => $targetReceipt->id,
             'file_path' => 'storage/' . $relativePath,
         ]);
+        $pdfUrl = route('files.invoice-pdf', $newFile);
 
         Log::info("Generated new PDF version {$nextVersion} for invoice with filename: {$fileName}, media count: " . count($processedMedia));
         
@@ -2132,7 +2193,7 @@ private function generateNewPdf($targetReceipt, $invoiceNo, $receiptIds, $existi
                             ->get();
         
         return view('pdf.invoicepdfview', [
-            'pdfPath' => $publicUrl,
+            'pdfPath' => $pdfUrl,
             'fileName' => $fileName,
             'noData' => false,
             'allPdfs' => $allFiles,
@@ -2150,7 +2211,7 @@ private function generateNewPdf($targetReceipt, $invoiceNo, $receiptIds, $existi
             'pdfPath' => null,
             'fileName' => null,
             'noData' => true,
-            'error' => 'PDF generation failed: ' . $e->getMessage()
+            'error' => $this->errorMessage($e, 'PDF generation failed.')
         ]);
     }
 }
@@ -2158,9 +2219,13 @@ public function deletePDF($receiptFileId)
 {
     try {
         $receiptFile = ReceiptFile::find($receiptFileId);
-        
+
         if (!$receiptFile) {
             return response()->json(['error' => 'PDF file not found'], 404);
+        }
+
+        if (! $this->canAccessReceipt($receiptFile->receipt_id)) {
+            return response()->json(['error' => 'Unauthorized action.'], 403);
         }
 
         // Soft delete the record
@@ -2198,9 +2263,13 @@ public function restorePDF($receiptFileId)
 {
     try {
         $receiptFile = ReceiptFile::withTrashed()->find($receiptFileId);
-        
+
         if (!$receiptFile) {
             return response()->json(['error' => 'PDF file not found'], 404);
+        }
+
+        if (! $this->canAccessReceipt($receiptFile->receipt_id)) {
+            return response()->json(['error' => 'Unauthorized action.'], 403);
         }
 
         if (!$receiptFile->trashed()) {
@@ -2299,7 +2368,7 @@ public function bulkPermanentDelete(Request $request)
                 
             } catch (\Exception $e) {
                 Log::error("Error deleting invoice {$invoice->invoice_no}: " . $e->getMessage());
-                $errors[] = "Error deleting invoice {$invoice->invoice_no}: " . $e->getMessage();
+                $errors[] = $this->errorMessage($e, "Error deleting invoice {$invoice->invoice_no}.");
             }
         }
         
@@ -2400,7 +2469,7 @@ public function bulkRestore(Request $request)
                 
             } catch (\Exception $e) {
                 Log::error("Error restoring invoice {$invoice->invoice_no}: " . $e->getMessage());
-                $errors[] = "Error restoring invoice {$invoice->invoice_no}: " . $e->getMessage();
+                $errors[] = $this->errorMessage($e, "Error restoring invoice {$invoice->invoice_no}.");
             }
         }
         
@@ -2434,15 +2503,13 @@ public function bulkRestore(Request $request)
 public function emptyTrash(Request $request)
 {
     try {
-        $trashedFiles = ReceiptFile::onlyTrashed()->get();
+        // Non-admins only empty the trash of their own invoices' PDFs.
+        $trashedFiles = $this->onlyOwnReceiptFiles(ReceiptFile::onlyTrashed())->get();
         $count = 0;
         
         foreach ($trashedFiles as $receiptFile) {
             // Delete physical file
-            $storagePath = str_replace('storage/', '', $receiptFile->file_path);
-            if (\Storage::disk('public')->exists($storagePath)) {
-                \Storage::disk('public')->delete($storagePath);
-            }
+            StoredFiles::delete($receiptFile->file_path);
             
             // Permanently delete record
             $receiptFile->forceDelete();
@@ -2473,7 +2540,8 @@ public function bulkDeletePDFs(Request $request)
     ]);
     
     try {
-        $count = ReceiptFile::whereIn('id', $request->ids)->delete();
+        // Non-admins can only trash PDFs of their own invoices; other IDs are ignored.
+        $count = $this->onlyOwnReceiptFiles(ReceiptFile::whereIn('id', $request->ids))->delete();
         
         Log::info("Bulk deleted {$count} PDFs");
         
@@ -2495,22 +2563,23 @@ public function forceDeletePDF($receiptFileId)
 {
     try {
         $receiptFile = ReceiptFile::withTrashed()->find($receiptFileId);
-        
+
         if (!$receiptFile) {
             return response()->json(['error' => 'PDF file not found'], 404);
         }
 
+        if (! $this->canAccessReceipt($receiptFile->receipt_id)) {
+            return response()->json(['error' => 'Unauthorized action.'], 403);
+        }
+
         // Get file path before deletion
         $filePath = $receiptFile->file_path;
-        $physicalPath = str_replace('storage/', '', $filePath);
 
         // Permanently delete the record
         $receiptFile->forceDelete();
 
-        // Optionally delete the physical file
-        if (Storage::disk('public')->exists($physicalPath)) {
-            Storage::disk('public')->delete($physicalPath);
-        }
+        // Delete the physical file
+        StoredFiles::delete($filePath);
 
         // Log the activity
         Activity::create([
@@ -2538,6 +2607,8 @@ public function forceDeletePDF($receiptFileId)
 }
 public function getAllPDFs($receiptId, $includeTrashed = false)
 {
+    abort_unless($this->canAccessReceipt($receiptId), 403, 'Unauthorized action.');
+
     $query = ReceiptFile::where('receipt_id', $receiptId);
     
     if ($includeTrashed) {
@@ -2551,6 +2622,10 @@ public function getAllPDFs($receiptId, $includeTrashed = false)
 public function getTrashedPDFs($receiptId)
 {
     try {
+        if (! $this->canAccessReceipt($receiptId)) {
+            return response()->json(['error' => 'Unauthorized action.'], 403);
+        }
+
         $trashedPdfs = ReceiptFile::onlyTrashed()
             ->where('receipt_id', $receiptId)
             ->orderByDesc('deleted_at')
@@ -2638,8 +2713,7 @@ public function bulkForceDeletePDFs(Request $request)
             
             if ($receiptFile) {
                 $filePath = $receiptFile->file_path;
-                $physicalPath = str_replace('storage/', '', $filePath);
-                
+
                 // Store info before deletion
                 $deletedFiles[] = [
                     'id' => $receiptFileId,
@@ -2651,10 +2725,8 @@ public function bulkForceDeletePDFs(Request $request)
                 $receiptFile->forceDelete();
                 
                 // Delete physical file
-                if (Storage::disk('public')->exists($physicalPath)) {
-                    Storage::disk('public')->delete($physicalPath);
-                }
-                
+                StoredFiles::delete($filePath);
+
                 $deletedCount++;
             }
         }
@@ -2701,12 +2773,8 @@ public function cleanupOldTrashedPDFs($daysOld = 30)
         $deletedCount = 0;
         
         foreach ($oldTrashedFiles as $file) {
-            $physicalPath = str_replace('storage/', '', $file->file_path);
-            
             // Delete physical file
-            if (Storage::disk('public')->exists($physicalPath)) {
-                Storage::disk('public')->delete($physicalPath);
-            }
+            StoredFiles::delete($file->file_path);
             
             // Permanently delete record
             $file->forceDelete();
@@ -2751,10 +2819,9 @@ public function getPDFStats($receiptId = null)
         // Calculate disk usage for active files
         $activeFiles = $query->whereNull('deleted_at')->get();
         foreach ($activeFiles as $file) {
-            $physicalPath = str_replace('storage/', '', $file->file_path);
-            $fullPath = storage_path('app/public/' . $physicalPath);
-            
-            if (file_exists($fullPath)) {
+            $fullPath = StoredFiles::absolutePath($file->file_path);
+
+            if ($fullPath !== null) {
                 $stats['disk_usage'] += filesize($fullPath);
             }
         }
@@ -2777,6 +2844,8 @@ public function getPDFStats($receiptId = null)
 // Add this to your controller method (modify your existing getPdf method)
 public function getPdf($invoiceId)
 {
+    $this->authorizeInvoice(Invoice::withTrashed()->find($invoiceId));
+
     // Your existing code remains the same until the return statements...
     
     // Log the invoice_id we're searching for
@@ -2864,11 +2933,11 @@ public function getPdf($invoiceId)
     // Check if we need to generate a new PDF or use existing one
     $existingPdf = $activePdfs->first();
     
-    if ($existingPdf && Storage::disk('public')->exists(str_replace('storage/', '', $existingPdf->file_path))) {
+    if ($existingPdf && StoredFiles::exists($existingPdf->file_path)) {
         // Use existing PDF
         Log::info("Using existing PDF for invoice_id: {$invoiceId}, file: {$existingPdf->file_path}");
         return view('pdf.invoicepdfview', [
-            'pdfPath' => asset($existingPdf->file_path),
+            'pdfPath' => route('files.invoice-pdf', $existingPdf),
             'fileName' => basename($existingPdf->file_path),
             'noData' => false,
             'allPdfs' => $allPdfs,
@@ -2949,9 +3018,9 @@ public function getPdf($invoiceId)
         Log::info("Original media count: {$receipt->receiptMedia->count()}, Unique media count: {$uniqueMedia->count()}");
         
         foreach ($uniqueMedia as $index => $media) {
-            $fullPath = storage_path('app/public/' . $media->receipt_media);
+            $fullPath = StoredFiles::absolutePath($media->receipt_media);
             $isImage = $this->isImageFile($media->receipt_media);
-            $exists = file_exists($fullPath);
+            $exists = $fullPath !== null;
             
             if (!$exists || empty($media->receipt_media)) {
                 Log::warning("Skipping media - File not found or empty path: {$media->receipt_media}");
@@ -3017,7 +3086,7 @@ public function getMyInvoices()
         return response()->json([
             'success' => false,
             'message' => 'Failed to retrieve invoices',
-            'error' => $e->getMessage()
+            'error' => $this->errorMessage($e)
         ], 500);
     }
 }
@@ -3033,6 +3102,11 @@ public function updateGrossMonth(Request $request, $id)
         $grossMonthFormatted = $request->gross_month . '-01';
 
         $invoice = Invoice::findOrFail($id);
+
+        if (! $this->canAccessInvoice($invoice)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized action.'], 403);
+        }
+
         $oldGrossMonth = $invoice->gross_month;
         $invoice->gross_month = $grossMonthFormatted; // Use the formatted date
         $invoice->save();

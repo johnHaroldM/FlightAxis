@@ -15,7 +15,7 @@ class Invoice extends Model
     protected $fillable = [
         'invoice_no', 'date_issued', 'currency', 'amount', 'status',
         'client_id', 'description', 'expenses', 'revenue', 'user_id',
-        'gross_month', 'special_mention', 'company_address_id','subtotal','included_vat','vat_amount'
+        'gross_month', 'special_mention', 'company_address_id','subtotal','include_vat','vat_amount'
     ];
 
     // Auto-generate invoice number when creating
@@ -72,10 +72,7 @@ class Invoice extends Model
                     ->withTimestamps();
     }
 
-    public function bankAccount()
-    {
-        return $this->belongsTo(BankAccount::class);
-    }
+    // Invoices have no bank_account_id column: the bank account is chosen per receipt (Receipt::bankAccount()).
 
     public function companyAddress()
     {

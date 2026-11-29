@@ -186,6 +186,13 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
+        // Invoices and expenses are business records and are kept, so such accounts can't delete themselves.
+        if ($user->ownsBusinessRecords()) {
+            return back()->withErrors([
+                'password' => 'Your account owns invoices or expenses, so it can\'t be deleted. Ask an administrator to deactivate it instead.',
+            ], 'userDeletion');
+        }
+
         Auth::logout();
 
         $user->delete();

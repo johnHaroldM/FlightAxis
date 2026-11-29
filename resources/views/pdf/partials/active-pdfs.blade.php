@@ -39,18 +39,18 @@
                         </td>
                         <td>{{ \Carbon\Carbon::parse($pdf->created_at)->format('M d, Y h:i A') }}</td>
                         <td>
-                            @if(\Storage::disk('public')->exists(str_replace('storage/', '', $pdf->file_path)))
+                            @if(\App\Support\StoredFiles::exists($pdf->file_path))
                                 <span class="badge bg-success">Available</span>
                             @else
                                 <span class="badge bg-warning">Missing</span>
                             @endif
                         </td>
                         <td class="text-end">
-                            @if(\Storage::disk('public')->exists(str_replace('storage/', '', $pdf->file_path)))
-                                <a href="{{ asset($pdf->file_path) }}" class="btn btn-sm btn-outline-primary me-2" target="_blank">
+                            @if(\App\Support\StoredFiles::exists($pdf->file_path))
+                                <a href="{{ route('files.invoice-pdf', $pdf) }}" class="btn btn-sm btn-outline-primary me-2" target="_blank">
                                     <i class="bi bi-eye me-1"></i> View
                                 </a>
-                                <a href="{{ asset($pdf->file_path) }}" download class="btn btn-sm btn-outline-secondary me-2">
+                                <a href="{{ route('files.invoice-pdf', ['receiptFile' => $pdf, 'download' => 1]) }}" download class="btn btn-sm btn-outline-secondary me-2">
                                     <i class="bi bi-download me-1"></i> Download
                                 </a>
                             @else

@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Http\Controllers;
+use App\Models\Activity;
 use App\Models\Client;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -149,7 +150,7 @@ class ClientController extends Controller
               Log::error($e->getTraceAsString());
               
               return response()->json([
-                  'html' => '<div class="alert alert-danger">Error: ' . $e->getMessage() . '</div>'
+                  'html' => '<div class="alert alert-danger">' . e($this->errorMessage($e, 'Could not load the deleted clients.')) . '</div>'
               ], 500);
           }
       }
@@ -158,9 +159,10 @@ public function forceDelete($id)
 {
     $client = Client::onlyTrashed()->findOrFail($id);
 
-    // Check if client has any invoices before force deleting
-    if ($client->invoices()->count() > 0) {
-        return back()->with('error', 'Cannot permanently delete client with existing invoices.');
+    // Check for invoices and receipts before force deleting -- including trashed ones, which
+    // invoices() skips and which would otherwise be deleted for good along with the client.
+    if ($client->hasBusinessRecords()) {
+        return back()->with('error', 'Cannot permanently delete a client that still has invoices or receipts (including ones in the trash).');
     }
 
     $client->forceDelete();
@@ -178,9 +180,9 @@ public function restore($id)
         $client = Client::onlyTrashed()->findOrFail($id);
         $client->restore();
 
-        // Log activity
+        // Log activity (this used to call the Activity *controller* and fail after every restore)
         Activity::create([
-            'user_id'    => session('id'), // or auth()->id() if using Laravel auth
+            'user_id'    => auth()->id(),
             'type'       => 'client',
             'action'     => 'restore',
             'description'=> 'Restored client "' . $client->client_name . '"',
@@ -199,7 +201,7 @@ public function restore($id)
 
         return response()->json([
             'success' => false,
-            'message' => 'Error restoring client: ' . $e->getMessage()
+            'message' => $this->errorMessage($e, 'Error restoring client.')
         ], 500);
     }
 }
@@ -226,7 +228,7 @@ public function restoreAll()
         
         return response()->json([
             'success' => false,
-            'message' => 'Error restoring clients: ' . $e->getMessage()
+            'message' => $this->errorMessage($e, 'Error restoring clients.')
         ], 500);
     }
 }

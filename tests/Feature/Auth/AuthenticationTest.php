@@ -21,8 +21,9 @@ class AuthenticationTest extends TestCase
     {
         $user = User::factory()->create();
 
+        // The login form accepts an email address or a username in a single "login" field.
         $response = $this->post('/login', [
-            'email' => $user->email,
+            'login' => $user->email,
             'password' => 'password',
         ]);
 
@@ -35,9 +36,9 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
 
         $this->post('/login', [
-            'email' => $user->email,
+            'login' => $user->email,
             'password' => 'wrong-password',
-        ]);
+        ])->assertSessionHasErrors('login');
 
         $this->assertGuest();
     }

@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use App\Mail\UserCredentials;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
 class UserUpdateRoleController extends Controller
 {
    public function index(Request $request)
@@ -64,7 +65,6 @@ public function store(Request $request)
         'name' => ['required', 'string', 'max:255'],
         'username' => ['required', 'string', 'max:255', 'unique:users,username', 'regex:/^[a-zA-Z0-9_]+$/'],
         'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-        'password' => ['required', 'confirmed', Rules\Password::defaults()],
         'role_id' => ['required', 'exists:roles,id'],
     ], [
         'username.regex' => 'Username can only contain letters, numbers, and underscores.',
@@ -72,30 +72,34 @@ public function store(Request $request)
         'email.unique' => 'This email address is already registered.',
     ]);
 
-    // Store the plain password before hashing
-    $plainPassword = $request->password;
-
+    // No password is chosen or emailed: the account gets a random one nobody knows, and the new user
+    // sets their own through a one-time link (a password-reset token) in the welcome email.
     $user = User::create([
         'name' => $request->name,
         'username' => $request->username,
         'email' => $request->email,
-        'password' => Hash::make($request->password),
+        'password' => Hash::make(Str::password(40)),
         'role_id' => $request->role_id,
     ]);
 
     // Load the role relationship for the email
     $user->load('role');
 
-    // Send credentials email
+    $setPasswordUrl = route('password.reset', [
+        'token' => Password::broker()->createToken($user),
+        'email' => $user->email,
+    ]);
+
+    // Send the welcome email
     try {
-    Log::info('Attempting to send credentials email.', ['email' => $user->email]);
+    Log::info('Attempting to send welcome email.', ['email' => $user->email]);
 
-    Mail::to($user->email)->send(new UserCredentials($user, $plainPassword));
+    Mail::to($user->email)->send(new UserCredentials($user, $setPasswordUrl));
 
-    Log::info('Credentials email sent successfully.', ['email' => $user->email]);
+    Log::info('Welcome email sent successfully.', ['email' => $user->email]);
 
     return redirect()->route('users.index')
-                    ->with('success', 'User created successfully! Credentials have been sent to their email.');
+                    ->with('success', 'User created. They have been emailed a link to set their own password.');
 
 } catch (\Exception $e) {
     Log::error('Error occurred during email sending.', [
@@ -105,7 +109,7 @@ public function store(Request $request)
     ]);
 
     return redirect()->route('users.index')
-                    ->with('warning', 'User created successfully, but there was an issue sending the credentials email. Please provide the credentials manually.');
+                    ->with('warning', 'User created, but the welcome email could not be sent. Ask them to use "Forgot your password?" on the sign-in page to set their password.');
 }
 
 }
@@ -178,6 +182,12 @@ public function store(Request $request)
         if ($user->id === auth()->id()) {
             return redirect()->route('users.index')
                             ->with('error', 'You cannot delete your own account!');
+        }
+
+        // Deleting the user would also delete their invoices and expenses: deactivate such accounts instead.
+        if ($user->ownsBusinessRecords()) {
+            return redirect()->route('users.index')
+                            ->with('error', "{$user->name} still owns invoices or expenses, so the account can't be deleted. Deactivate it instead.");
         }
 
         $user->delete();

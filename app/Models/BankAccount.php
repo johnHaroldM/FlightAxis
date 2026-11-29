@@ -21,13 +21,7 @@ class BankAccount extends Model
 
     ];
 
-    /**
-     * The user who owns this bank account.
-     */
-    public function user()
-    {
-        return $this->belongsTo(User::class);
-    }
+    // Bank accounts are company-wide (no user_id column), so there is no owning user.
 
     /**
      * Invoices that use this bank account (if applicable).

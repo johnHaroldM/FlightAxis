@@ -19,8 +19,6 @@ class ReceiptItem extends Model
         'quantity',
         'rate',
         'active_flag',
-        'subtotal',
-        'vat_amount'
     ];
     
     public function receipt()

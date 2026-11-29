@@ -86,7 +86,7 @@ class InvoiceSeriesController extends Controller
 
         return response()->json([
             'success' => false,
-            'message' => 'Error resetting series: ' . $e->getMessage()
+            'message' => $this->errorMessage($e, 'Error resetting series.')
         ], 500);
     }
 }
@@ -119,7 +119,7 @@ class InvoiceSeriesController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Error deleting series: ' . $e->getMessage()
+                'message' => $this->errorMessage($e, 'Error deleting series.')
             ], 500);
         }
     }
@@ -151,7 +151,7 @@ class InvoiceSeriesController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Error restoring series: ' . $e->getMessage()
+                'message' => $this->errorMessage($e, 'Error restoring series.')
             ], 500);
         }
     }
@@ -179,7 +179,7 @@ class InvoiceSeriesController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Error permanently deleting series: ' . $e->getMessage()
+                'message' => $this->errorMessage($e, 'Error permanently deleting series.')
             ], 500);
         }
     }
@@ -210,7 +210,7 @@ class InvoiceSeriesController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Error emptying trash: ' . $e->getMessage()
+                'message' => $this->errorMessage($e, 'Error emptying trash.')
             ], 500);
         }
     }

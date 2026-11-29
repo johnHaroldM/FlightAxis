@@ -11,14 +11,27 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // Mirrors the production table. Its key is INT UNSIGNED (not BIGINT) because every
+        // user_id / created_by / assigned_to column in the other tables references it.
         Schema::create('users', function (Blueprint $table) {
-            $table->id();
+            $table->increments('id');
             $table->string('name');
-            $table->string('email')->unique();
+            $table->string('username')->nullable();
+            $table->string('email');
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             $table->rememberToken();
             $table->timestamps();
+            $table->integer('role_id')->nullable(); // foreign key added once roles exists (2026_11_29_000002)
+            $table->enum('status', ['active', 'inactive'])->default('active');
+            $table->timestamp('deactivated_at')->nullable();
+            $table->unsignedInteger('deactivated_by')->nullable();
+
+            $table->unique('email', 'users_email_unique');
+            $table->unique('username', 'username');
+            $table->index('role_id', 'role_id');
+            $table->index('deactivated_by', 'users_deactivated_by_foreign');
+            $table->foreign('deactivated_by', 'users_deactivated_by_foreign')->references('id')->on('users')->nullOnDelete();
         });
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {

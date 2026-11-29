@@ -5,7 +5,7 @@ use App\Models\ExpenseMedia;
 use App\Models\GeneralExpenses;
 use Exception;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+use App\Support\StoredFiles;
 
 class MediaService
 {
@@ -85,9 +85,9 @@ class MediaService
             if ($file->isValid()) {
                 $filename = $this->generateUniqueFilename($file);
                 $filePath = $file->storeAs(
-                    $this->storagePath . '/' . $userId, 
-                    $filename, 
-                    'public'
+                    $this->storagePath . '/' . $userId,
+                    $filename,
+                    StoredFiles::DISK // private; served only through the owner-checked expense media routes
                 );
 
                 if ($filePath) {
@@ -117,10 +117,8 @@ class MediaService
     public function deleteFile(ExpenseMedia $media): bool
     {
         try {
-            // Delete file from storage
-            if (Storage::disk('public')->exists($media->file_path)) {
-                Storage::disk('public')->delete($media->file_path);
-            }
+            // Delete file from storage (private disk, or the legacy public one)
+            StoredFiles::delete($media->file_path);
 
             // Delete database record
             $media->delete();
@@ -140,7 +138,7 @@ class MediaService
      */
     private function generateUniqueFilename($file): string
     {
-        $extension = $file->getClientOriginalExtension();
+        $extension = $file->extension(); // from the file's real content, not the client-supplied name
         $timestamp = time();
         $random = uniqid();
         

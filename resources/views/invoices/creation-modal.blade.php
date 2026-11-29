@@ -587,7 +587,7 @@
                                     @if(isset($receipt) && $receipt->receiptMedia && count($receipt->receiptMedia) > 0)
                                         @foreach($receipt->receiptMedia as $media)
                                             <div class="media-preview position-relative">
-                                                <img src="{{ asset('storage/receipt_media/' . basename($media->file_path)) }}" width="120" height="120" class="img-thumbnail" style="object-fit: cover;">
+                                                <img src="{{ route('files.receipt-media', $media) }}" width="120" height="120" class="img-thumbnail" style="object-fit: cover;">
                                                 <input type="hidden" name="existing_media[]" value="{{ $media->id }}">
                                                 <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 rounded-circle delete-media" data-id="{{ $media->id }}">
                                                     <i class="bi bi-x"></i>
@@ -1116,7 +1116,7 @@ function initializeReceiptModal() {
     
 
     // Fetch currencies from REST Countries API
-    fetch('https://restcountries.com/v3.1/all')
+    fetch('/data/countries.json')
         .then(response => response.json())
         .then(data => {
             const currencySelect = $('#currency');
@@ -1334,7 +1334,7 @@ function initInvoiceAndReceiptHandlers() {
                         <td>${rowNum}</td>
                         <td>
                             <input type="text" class="form-control form-control-sm" name="descriptions[]" 
-                                placeholder="Enter description" value="${item.description || ''}">
+                                placeholder="Enter description" value="${escapeHtml(item.description)}">
                         </td>
                         <td>
                             <select class="form-select form-select-sm item-currency" id="item_currency_${rowNum}" name="item_currencies[]">

@@ -10,20 +10,24 @@ use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
+/**
+ * Welcome email for an account created by an admin. It carries a one-time link for the user to set
+ * their own password; no password is ever put in an email.
+ */
 class UserCredentials extends Mailable
 {
     use Queueable, SerializesModels;
 
     public $user;
-    public $plainPassword;
+    public $setPasswordUrl;
 
     /**
      * Create a new message instance.
      */
-    public function __construct(User $user, string $plainPassword)
+    public function __construct(User $user, string $setPasswordUrl)
     {
         $this->user = $user;
-        $this->plainPassword = $plainPassword;
+        $this->setPasswordUrl = $setPasswordUrl;
          Log::info('UserCredentials mailable created', [
         'to_email' => $user->email,
         'user_name' => $user->name
@@ -36,7 +40,7 @@ class UserCredentials extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Your Account Credentials - ' . config('app.name'),
+            subject: 'Set up your account - ' . config('app.name'),
         );
     }
 
@@ -49,7 +53,8 @@ class UserCredentials extends Mailable
             view: 'Emails.UserCredentials',
             with: [
                 'user' => $this->user,
-                'plainPassword' => $this->plainPassword,
+                'setPasswordUrl' => $this->setPasswordUrl,
+                'linkExpiresInMinutes' => config('auth.passwords.' . config('auth.defaults.passwords') . '.expire'),
             ],
         );
     }

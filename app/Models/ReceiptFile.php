@@ -22,9 +22,4 @@ class ReceiptFile extends Model
     {
         return $this->belongsTo(Receipt::class);
     }
-    
-    public function files()
-    {
-        return $this->hasMany(ReceiptFile::class);
-    }
 }

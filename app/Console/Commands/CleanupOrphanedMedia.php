@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\MediaService;
 use Illuminate\Console\Command;
 
 class CleanupOrphanedMedia extends Command

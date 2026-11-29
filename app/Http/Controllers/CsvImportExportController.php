@@ -21,8 +21,10 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 use SplTempFileObject;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
+use App\Support\TextValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Color;
@@ -30,6 +32,25 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 class CsvImportExportController extends Controller
 {
+    /**
+     * Non-admins export only the invoices they created — the same rule as their invoice list.
+     * (Exports used to contain every invoice in the company for any logged-in user.)
+     */
+    private function onlyOwnInvoices($query)
+    {
+        $user = Auth::user();
+
+        return $user && $user->isAdmin() ? $query : $query->where('user_id', optional($user)->id);
+    }
+
+    /** Spreadsheet for exports, writing user-entered text as text (never as an Excel formula). */
+    private function newSpreadsheet(): Spreadsheet
+    {
+        Cell::setValueBinder(new TextValueBinder());
+
+        return new Spreadsheet();
+    }
+
     /**
      * Show the import form
      */
@@ -112,7 +133,7 @@ public function import(Request $request)
             'line' => $e->getLine(),
             'user_id' => Auth::id()
         ]);
-        return redirect()->back()->with('error', 'Failed to process import: ' . $e->getMessage());
+        return redirect()->back()->with('error', $this->errorMessage($e, 'Failed to process import.'));
     }
 }
 public function checkImportProgress($importId)
@@ -163,7 +184,7 @@ public function exportInvoices()
 {
     try {
         // Create new spreadsheet
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = $this->newSpreadsheet();
         
         // Set the first sheet as active and name it
         $invoiceSheet = $spreadsheet->getActiveSheet();
@@ -221,7 +242,7 @@ public function exportInvoices()
         $receiptSheet->getStyle('A1:P1')->applyFromArray($headerStyle);
         
         // Get all invoices with client and receipts relationships
-        $invoices = Invoice::with(['client', 'receipts.receiptItems'])->get();
+        $invoices = $this->onlyOwnInvoices(Invoice::with(['client', 'receipts.receiptItems']))->get();
         
         // Variables to track row positions
         $invoiceRow = 2;
@@ -373,7 +394,7 @@ public function exportInvoices()
         
     } catch (\Exception $e) {
         Log::error('Excel Export error: ' . $e->getMessage());
-        return redirect()->back()->with('error', 'Export failed: ' . $e->getMessage());
+        return redirect()->back()->with('error', $this->errorMessage($e, 'Export failed.'));
     }
 }
 
@@ -392,7 +413,7 @@ public function exportByClient(Request $request)
         $client = Client::findOrFail($clientId);
         
         // Create new spreadsheet
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = $this->newSpreadsheet();
         
         // Set the first sheet as active and name it
         $invoiceSheet = $spreadsheet->getActiveSheet();
@@ -450,7 +471,7 @@ public function exportByClient(Request $request)
         $receiptSheet->getStyle('A1:P1')->applyFromArray($headerStyle);
         
         // Get all invoices for the specific client with receipts relationship
-        $invoices = Invoice::with(['receipts.receiptItems'])->where('client_id', $clientId)->get();
+        $invoices = $this->onlyOwnInvoices(Invoice::with(['receipts.receiptItems'])->where('client_id', $clientId))->get();
         
         // Variables to track row positions
         $invoiceRow = 2;
@@ -602,7 +623,7 @@ public function exportByClient(Request $request)
         
     } catch (\Exception $e) {
         Log::error('Excel Export by client error: ' . $e->getMessage());
-        return redirect()->back()->with('error', 'Export failed: ' . $e->getMessage());
+        return redirect()->back()->with('error', $this->errorMessage($e, 'Export failed.'));
     }
 }
 /**
@@ -618,7 +639,7 @@ public function exportByYear(Request $request)
         }
         
         // Create new spreadsheet
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = $this->newSpreadsheet();
         
         // Set the first sheet as active and name it
         $invoiceSheet = $spreadsheet->getActiveSheet();
@@ -671,7 +692,7 @@ public function exportByYear(Request $request)
         $receiptSheet->getStyle('A1:P1')->applyFromArray($headerStyle);
         
         // Get invoices filtered by year
-        $invoices = Invoice::with(['client', 'receipts.receiptItems'])
+        $invoices = $this->onlyOwnInvoices(Invoice::with(['client', 'receipts.receiptItems']))
                     ->whereYear('date_issued', $year)
                     ->get();
         
@@ -789,7 +810,7 @@ public function exportByYear(Request $request)
         
     } catch (\Exception $e) {
         Log::error('Excel Export by year error: ' . $e->getMessage());
-        return redirect()->back()->with('error', 'Export failed: ' . $e->getMessage());
+        return redirect()->back()->with('error', $this->errorMessage($e, 'Export failed.'));
     }
 }
 
@@ -807,7 +828,7 @@ public function exportByMonth(Request $request)
         }
         
         // Create new spreadsheet
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = $this->newSpreadsheet();
         
         // Set the first sheet as active and name it
         $invoiceSheet = $spreadsheet->getActiveSheet();
@@ -860,7 +881,7 @@ public function exportByMonth(Request $request)
         $receiptSheet->getStyle('A1:P1')->applyFromArray($headerStyle);
         
         // Get invoices filtered by year and month
-        $invoices = Invoice::with(['client', 'receipts.receiptItems'])
+        $invoices = $this->onlyOwnInvoices(Invoice::with(['client', 'receipts.receiptItems']))
                     ->whereYear('date_issued', $year)
                     ->whereMonth('date_issued', $month)
                     ->get();
@@ -980,7 +1001,7 @@ public function exportByMonth(Request $request)
         
     } catch (\Exception $e) {
         Log::error('Excel Export by month error: ' . $e->getMessage());
-        return redirect()->back()->with('error', 'Export failed: ' . $e->getMessage());
+        return redirect()->back()->with('error', $this->errorMessage($e, 'Export failed.'));
     }
 }
 }

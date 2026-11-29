@@ -23,6 +23,13 @@ class Client extends Model
     {
         return $this->hasMany(Invoice::class, 'client_id');
     }
+
+    /** Invoices and receipts (including trashed ones) are never deleted along with their client. */
+    public function hasBusinessRecords(): bool
+    {
+        return Invoice::withTrashed()->where('client_id', $this->id)->exists()
+            || Receipt::withTrashed()->where('client_id', $this->id)->exists();
+    }
     // In Client.php model
     public function address()
     {

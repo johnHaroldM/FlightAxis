@@ -246,7 +246,7 @@
 });
 
 
-       fetch('https://restcountries.com/v3.1/all?fields=name')
+       fetch('/data/countries.json')
     .then(response => {
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);

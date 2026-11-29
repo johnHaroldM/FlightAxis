@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\EmailVerificationOtp;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -24,7 +25,9 @@ class ProfileTest extends TestCase
     public function test_profile_information_can_be_updated(): void
     {
         $user = User::factory()->create();
+        $originalEmail = $user->email;
 
+        // Changing the email does not apply anything yet: an OTP is sent to the new address first.
         $response = $this
             ->actingAs($user)
             ->patch('/profile', [
@@ -34,13 +37,25 @@ class ProfileTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
+            ->assertRedirect('/profile')
+            ->assertSessionHas('pending_email_change', 'test@example.com');
+
+        $this->assertSame($originalEmail, $user->refresh()->email);
+
+        $otp = EmailVerificationOtp::where('user_id', $user->id)->firstOrFail();
+        $this->assertSame('test@example.com', $otp->email);
+
+        // Verifying the OTP applies the pending changes and marks the new email as verified.
+        $this
+            ->post('/profile/verify-email-otp', ['otp' => $otp->otp])
+            ->assertSessionHasNoErrors()
             ->assertRedirect('/profile');
 
         $user->refresh();
 
         $this->assertSame('Test User', $user->name);
         $this->assertSame('test@example.com', $user->email);
-        $this->assertNull($user->email_verified_at);
+        $this->assertNotNull($user->email_verified_at);
     }
 
     public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void

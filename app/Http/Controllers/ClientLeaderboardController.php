@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\Invoice;
+use App\Support\TextValueBinder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -194,7 +195,8 @@ class ClientLeaderboardController extends Controller
                 fputcsv($file, [
                     $index + 1,
                     $client->id,
-                    $client->name,
+                    TextValueBinder::forCsv($client->name), // client names are user input: never a formula
+
                     number_format($client->revenue, 2),
                     $client->invoices,
                     number_format($client->avg_invoice, 2),

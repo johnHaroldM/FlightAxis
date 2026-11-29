@@ -117,7 +117,7 @@ public function getMyTasks()
         return response()->json([
             'success' => false,
             'message' => 'Failed to retrieve tasks',
-            'error' => $e->getMessage()
+            'error' => $this->errorMessage($e)
         ], 500);
     }
 }
@@ -147,7 +147,7 @@ public function getMyTasks()
         return response()->json([
             'success' => false,
             'message' => 'Failed to retrieve available tasks',
-            'error' => $e->getMessage()
+            'error' => $this->errorMessage($e)
         ], 500);
     }
 }
@@ -190,7 +190,7 @@ public function getMyTasks()
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to assign task',
-                'error' => $e->getMessage()
+                'error' => $this->errorMessage($e)
             ], 500);
         }
     }
@@ -241,7 +241,7 @@ public function destroy(Task $task)
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to update task status',
-                'error' => $e->getMessage()
+                'error' => $this->errorMessage($e)
             ], 500);
         }
     }

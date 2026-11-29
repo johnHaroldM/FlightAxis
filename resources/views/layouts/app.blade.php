@@ -765,6 +765,14 @@ th {
 
     </style>
     @yield('styles')
+    <script>
+        // Escape text (client names, item descriptions, …) before putting it into HTML built in JavaScript.
+        window.escapeHtml = function (value) {
+            return String(value ?? '').replace(/[&<>"']/g, function (ch) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+            });
+        };
+    </script>
 </head>
 <body>
 

@@ -61,7 +61,7 @@
     <td>{{ $invoice->currency }}</td>
     
     {{-- Amount --}}
-    <td>{{ number_format($invoice->amount, 2) }}</td>
+    <td>{{ number_format((float) $invoice->amount, 2) }}</td>
     
     {{-- Expenses (Active only) --}}
     @if(!$isDeleted)
@@ -71,7 +71,7 @@
                        step="0.01"
                        class="form-control expenses-input border-start-0"
                        data-id="{{ $invoice->id }}"
-                       value="{{ number_format($invoice->expenses, 2, '.', '') }}"
+                       value="{{ number_format((float) $invoice->expenses, 2, '.', '') }}"
                 />
             </div>
         </td>
@@ -79,7 +79,8 @@
     
     {{-- Revenue (Active only) --}}
     @if(!$isDeleted)
-        <td>{{ number_format($invoice->revenue, 2) }}</td>
+        {{-- revenue is a varchar column; imported rows can hold remarks such as "REVISED" --}}
+        <td>{{ is_numeric($invoice->revenue) ? number_format($invoice->revenue, 2) : ($invoice->revenue ?: '0.00') }}</td>
     @endif
     
     {{-- Status --}}

@@ -657,7 +657,7 @@
                     $shownMedia[] = $media->receipt_media;
                 @endphp
                 <div class="media-preview position-relative">
-                    <img src="{{ asset('storage/' . $media->receipt_media) }}" width="120" height="120" class="img-thumbnail" style="object-fit: cover;">
+                    <img src="{{ route('files.receipt-media', $media) }}" width="120" height="120" class="img-thumbnail" style="object-fit: cover;">
                     <input type="hidden" name="existing_media[]" value="{{ $media->id }}">
                     <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 rounded-circle delete-media" data-id="{{ $media->id }}">
                         <i class="bi bi-x"></i>
@@ -1186,7 +1186,7 @@ class InvoiceManager {
                 <td>
                     <input type="text" class="form-control form-control-sm" 
                            name="descriptions[]" placeholder="Enter description" 
-                           value="${data.description || ''}">
+                           value="${escapeHtml(data.description)}">
                 </td>
                 <td>
                     <select class="form-select form-select-sm item-currency" 
@@ -1259,7 +1259,7 @@ class InvoiceManager {
     // ===== CURRENCY MANAGEMENT =====
     async loadCurrencies() {
         try {
-            const response = await fetch('https://restcountries.com/v3.1/all?fields=currencies');
+            const response = await fetch('/data/countries.json');
             const data = await response.json();
             
             const currencies = new Set();

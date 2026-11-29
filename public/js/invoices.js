@@ -767,7 +767,7 @@ $(window).on('popstate', function() {
 });
 
 $(document).ready(function () {
-    fetch('https://restcountries.com/v3.1/all?fields=currencies')
+    fetch('/data/countries.json')
         .then(response => response.json())
         .then(data => {
             const currencySelect = $('#currency');

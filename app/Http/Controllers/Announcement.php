@@ -26,7 +26,7 @@ class Announcement extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to retrieve announcements',
-                'error' => $e->getMessage()
+                'error' => $this->errorMessage($e)
             ], 500);
         }
     }

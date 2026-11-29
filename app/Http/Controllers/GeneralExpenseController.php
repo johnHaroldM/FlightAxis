@@ -7,7 +7,7 @@ use App\Models\GeneralExpenses;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
+use App\Support\StoredFiles;
 
 class GeneralExpenseController extends Controller
 {
@@ -202,7 +202,7 @@ public function show(GeneralExpenses $expense)
         
         // Delete associated media files
         foreach ($expense->media as $media) {
-            Storage::delete($media->file_path);
+            StoredFiles::delete($media->file_path);
         }
         
         $expense->delete();
@@ -225,8 +225,8 @@ public function show(GeneralExpenses $expense)
         }
 
         // Delete file from storage
-        Storage::delete($media->file_path);
-        
+        StoredFiles::delete($media->file_path);
+
         // Delete database record
         $media->delete();
 
@@ -243,8 +243,10 @@ public function show(GeneralExpenses $expense)
     {
         foreach ($files as $file) {
             if ($file->isValid()) {
-                $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-                $filePath = $file->storeAs('expense-media/' . Auth::id(), $filename, 'public');
+                // Extension from the file's real content (validated), never the client-supplied name.
+                $filename = time() . '_' . uniqid() . '.' . $file->extension();
+                // Private disk: served only through the owner-checked expenses.media.view/download routes.
+                $filePath = $file->storeAs('expense-media/' . Auth::id(), $filename, StoredFiles::DISK);
                 
                 ExpenseMedia::create([
                     'expense_id' => $expense->id,

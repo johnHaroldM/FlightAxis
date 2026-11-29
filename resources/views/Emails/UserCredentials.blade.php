@@ -256,7 +256,7 @@
             </div>
             
             <div class="subtitle">
-                Your user account has been created successfully. Below are your account credentials:
+                An account has been created for you. Use the button below to choose your password.
             </div>
         </div>
         
@@ -278,11 +278,6 @@
                 <div class="info-value">{{ $user->email }}</div>
             </div>
             
-            <div class="info-item password-field">
-                <div class="info-label">Password:</div>
-                <div class="info-value">{{ $plainPassword }}</div>
-            </div>
-            
             @if($user->role)
             <div class="info-item">
                 <div class="info-label">Role:</div>
@@ -299,14 +294,14 @@
                 Important Security Notice:
             </div>
             <ul class="security-list">
-                <li>Please change your password after your first login</li>
-                <li>Keep your credentials secure and do not share them with others</li>
-                <li>This email contains sensitive information - please delete it after noting your credentials</li>
+                <li>The link works once and expires in {{ $linkExpiresInMinutes }} minutes. If it has expired, use "Forgot your password?" on the sign-in page to get a new one.</li>
+                <li>Do not forward this email: anyone with the link can set the password for your account.</li>
+                <li>Afterwards, sign in with your username or email address and the password you chose.</li>
             </ul>
         </div>
-        
-        <a href="http://127.0.0.1:8000/" class="cta-button">
-            Login to Your Account
+
+        <a href="{{ $setPasswordUrl }}" class="cta-button">
+            Set Your Password
         </a>
         
         <div class="footer">

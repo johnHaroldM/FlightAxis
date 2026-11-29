@@ -337,7 +337,9 @@ private function processRowData($worksheet, $row, $monthRaw, $dateIssuedRaw)
             'client_id' => $clientModel->id,
             'description' => !empty($description) ? trim($description) : '',
             'expenses' => $expenses,  // Now properly formatted to 2 decimal places
-            'revenue' => $revenueRemarks,
+            // Column J mixes numbers with remarks (e.g. "REVISED"). Only numbers belong in revenue;
+            // the remark text itself is kept on the receipt created below.
+            'revenue' => $this->processDecimalValue($revenueRemarks),
             'user_id' => $this->userId,
             'gross_month' => $this->calculateGrossMonth($monthRaw, $dateIssued),
             'special_mention' => null,
@@ -485,7 +487,8 @@ private function processRowData($worksheet, $row, $monthRaw, $dateIssuedRaw)
         }
         
         $downloadUrl = "https://drive.google.com/uc?export=download&id=" . $fileId;
-        $storageDir = storage_path('app/public/receipts');
+        // Private storage: invoice PDFs are served only through the authorized files.invoice-pdf route.
+        $storageDir = \App\Support\StoredFiles::newPath('receipts');
         
         if (!file_exists($storageDir)) {
             mkdir($storageDir, 0755, true);
@@ -500,14 +503,19 @@ private function processRowData($worksheet, $row, $monthRaw, $dateIssuedRaw)
         curl_setopt($ch, CURLOPT_URL, $downloadUrl);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+        // Trust the OS certificate store too, so verification works on Windows PHP builds that ship
+        // without a CA bundle (no effect where curl already uses the system bundle).
+        if (defined('CURLSSLOPT_NATIVE_CA')) {
+            curl_setopt($ch, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+        }
         curl_setopt($ch, CURLOPT_TIMEOUT, 30);
         curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
         
         $pdfContent = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $error = curl_error($ch);
-        curl_close($ch);
         
         if ($error) {
             throw new \Exception("cURL error: " . $error);

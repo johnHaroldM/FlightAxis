@@ -77,6 +77,16 @@ class User extends Authenticatable
         return $this->status === 'inactive';
     }
 
+    /**
+     * Invoices (including trashed ones) and expenses are business records that are never deleted
+     * along with the user who created them; such accounts are deactivated instead of deleted.
+     */
+    public function ownsBusinessRecords(): bool
+    {
+        return Invoice::withTrashed()->where('user_id', $this->id)->exists()
+            || GeneralExpenses::where('user_id', $this->id)->exists();
+    }
+
     public function deactivate($deactivatedBy = null)
     {
         $this->update([
